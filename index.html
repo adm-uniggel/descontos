@@ -433,7 +433,7 @@ function cessoes(){
   const g={};
   for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida")continue;const n=S.byId.get(id);
     const key=m.fundo+"|"+(m.cessao||"");const o=g[key]||(g[key]={key,fundo:m.fundo,cessao:m.cessao||"",bruto:0,n:0,fv:0});const fv=(typeof m.vcess==="number"?m.vcess:(n?n.valor:0));o.bruto+=fv;o.n++;if(n)o.fv+=fv*Date.parse(n.ven)}
-  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.data=v.data||""}});
+  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.data=v.data||""}});
   Object.values(g).forEach(o=>{if(!o.data){const x=/^(20\d{2})(\d{2})(\d{2})/.exec(o.cessao);if(x&&+x[2]>=1&&+x[2]<=12&&+x[3]>=1&&+x[3]<=31){o.data=`${x[1]}-${x[2]}-${x[3]}`;o.dataPeloNum=true}}});
   return Object.values(g).sort((a,b)=>a.fundo.localeCompare(b.fundo)||String(a.cessao).localeCompare(String(b.cessao)));
 }
@@ -512,7 +512,7 @@ function renderPainel(){
   const allCob27=rows.filter(r=>{const m=mk(r.n.id);return m&&m.etapa==="cobranca"}),q27=allCob27.filter(r=>r.k==="quitada").length;
   const antec=sum.antecipada,cobr=sum.cobranca+pCobA.reduce((t,n)=>t+n.saldo,0);
   const ces=cessoes();const comLiq=ces.filter(c=>c.liquido>0);
-  const bruto=comLiq.reduce((s,c)=>s+c.bruto,0),liq=comLiq.reduce((s,c)=>s+c.liquido,0),custo=bruto-liq;
+  const bruto=comLiq.reduce((s,c)=>s+c.bruto,0),liq=comLiq.reduce((s,c)=>s+c.liquido,0),custo=bruto-liq-comLiq.reduce((s,c)=>s+(c.subst||0),0);
   const semLiq=ces.length-comLiq.length;
   const emAn=sum.analise+sum.aprovada,emAnN=cnt.analise+cnt.aprovada;
   const livreNA=rows.filter(r=>r.k==="livre"&&naoAutorizado(r.n));
@@ -573,8 +573,8 @@ function renderPainel(){
   h+=`<div class="panel" style="margin-bottom:16px"><h2>Termos de cessão</h2>
     ${ces.length?`<div class="tbl-wrap"><table><thead><tr><th>Fundo</th><th>Cessão</th><th class="r">Notas</th><th class="r">Valor bruto</th><th class="r">Líquido recebido</th><th class="r">Custo</th><th class="r">%</th><th>Data da cessão</th><th class="r">Prazo médio</th><th class="r">Taxa ao mês</th></tr></thead><tbody>
     ${ces.map(c=>`<tr><td><b>${esc(c.fundo)}</b></td><td class="num">${esc(c.cessao)||"<span class='muted'>sem nº</span>"}</td><td class="r num">${c.n}</td><td class="r num">${money(c.bruto)}</td>
-      <td class="r">${S.canWrite?`<input type="text" inputmode="decimal" class="num" data-liq="${esc(c.key)}" value="${c.liquido?c.liquido.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):""}" placeholder="informar" style="width:140px;text-align:right" aria-label="Líquido recebido da cessão ${esc(c.cessao)}">`:`<span class="num">${c.liquido?money(c.liquido):"–"}</span>`}</td>
-      <td class="r num">${c.liquido?money(c.bruto-c.liquido):"–"}</td><td class="r num">${c.liquido?((c.bruto-c.liquido)/c.bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":"–"}</td>
+      <td class="r">${S.canWrite?`<input type="text" inputmode="decimal" class="num" data-liq="${esc(c.key)}" value="${c.liquido?c.liquido.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):""}" placeholder="informar" style="width:140px;text-align:right" aria-label="Líquido recebido da cessão ${esc(c.cessao)}">`:`<span class="num">${c.liquido?money(c.liquido):"–"}</span>`}${c.subst?`<div class="muted" style="font-size:11px;white-space:nowrap" title="${esc(c.substObs||"")}">+ ${money(c.subst)} em substituição</div>`:""}</td>
+      <td class="r num">${c.liquido?money(c.bruto-c.liquido-(c.subst||0)):"–"}</td><td class="r num">${c.liquido?((c.bruto-c.liquido-(c.subst||0))/c.bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":"–"}</td>
       <td>${S.canWrite?`<input type="date" data-cesdt="${esc(c.key)}" value="${esc(c.data||"")}" aria-label="Data da cessão ${esc(c.cessao)}" style="width:140px">${c.dataPeloNum?`<div class="muted" style="font-size:10px">pelo nº da cessão</div>`:""}`:`<span class="num">${c.data?dBR(c.data):"–"}</span>`}</td>
       ${(()=>{const x=custoCes(c);return x?`<td class="r num">${Math.round(x.prazo)} dias</td><td class="r num">${pct(x.am)}</td>`:`<td class="r muted">–</td><td class="r muted">–</td>`})()}</tr>`).join("")}
     <tr><td colspan="3"><b>Total</b></td><td class="r num"><b>${money(ces.reduce((s,c)=>s+c.bruto,0))}</b></td><td class="r num"><b>${money(liq)}</b></td><td class="r num"><b>${money(custo)}</b></td><td class="r num"><b>${bruto?(custo/bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":""}</b></td><td colspan="3"></td></tr>
@@ -1366,9 +1366,9 @@ function renderAgenda(){
 /* ---------- custo da cessão ---------- */
 function custoCes(c){if(!(c.liquido>0)||!c.data||!c.fv)return null;
   const d0=Date.parse(c.data),prazo=(c.fv/c.bruto-d0)/864e5;if(!(prazo>0))return null;
-  return {prazo,am:Math.pow(c.bruto/c.liquido,30/prazo)-1}}
+  return {prazo,am:Math.pow(c.bruto/(c.liquido+(c.subst||0)),30/prazo)-1}}
 const pct=v=>(v*100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
-function custoPorFundo(ces){const g={};ces.forEach(c=>{const x=custoCes(c);if(!x)return;const o=g[c.fundo]||(g[c.fundo]={fundo:c.fundo,bruto:0,liq:0,pz:0,n:0});o.bruto+=c.bruto;o.liq+=c.liquido;o.pz+=x.prazo*c.bruto;o.n++});
+function custoPorFundo(ces){const g={};ces.forEach(c=>{const x=custoCes(c);if(!x)return;const o=g[c.fundo]||(g[c.fundo]={fundo:c.fundo,bruto:0,liq:0,pz:0,n:0});o.bruto+=c.bruto;o.liq+=c.liquido+(c.subst||0);o.pz+=x.prazo*c.bruto;o.n++});
   return Object.values(g).map(o=>{const pz=o.pz/o.bruto;return {...o,prazo:pz,am:Math.pow(o.bruto/o.liq,30/pz)-1}}).sort((a,b)=>a.am-b.am)}
 function painelCusto(ces){const L=custoPorFundo(ces);if(!L.length)return `<div class="panel" style="margin-bottom:16px"><h2>Custo por fundo</h2><p class="muted" style="font-size:13px;margin:0">Informe o líquido e a data de cada cessão na tabela acima para comparar os fundos.</p></div>`;
   return `<div class="panel" style="margin-bottom:16px"><h2>Custo por fundo</h2><div class="tbl-wrap"><table><thead><tr><th>Fundo</th><th class="r">Cessões</th><th class="r">Valor das notas</th><th class="r">Líquido</th><th class="r">Custo</th><th class="r">Prazo médio</th><th class="r">Taxa ao mês</th></tr></thead><tbody>
