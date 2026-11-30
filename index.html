@@ -974,13 +974,16 @@ function painelDocsImport(){
   if(!S.canWrite)return "";
   return `<div class="panel" style="margin-top:16px"><h2>Documentos: boletos, notas e termos</h2>
     <p class="muted" style="margin-top:0;font-size:13px">Escolha uma pasta (ex.: BOLETOS - TERMOS (SACADOS) ou NFS DESCONTOS). O site identifica cada arquivo pelo nome: <b>BOLETO NF 029040…</b> vira boleto da NF 29040, <b>000028555 - NOME.pdf/.xml</b> vira a nota, <b>TERMO DE CESSÃO 3197.pdf</b> vira o termo da cessão 3197. Arquivos repetidos são substituídos.</p>
-    <input type="file" id="docdir" webkitdirectory multiple>
+    <div class="row" style="gap:16px;align-items:flex-start">
+      <label style="display:grid;gap:4px;font-size:12px;color:var(--muted)"><b style="color:var(--fg)">Escolher uma pasta</b><input type="file" id="docdir" webkitdirectory multiple><span>Os PDFs não aparecem na janela: selecione a pasta e clique em <b>Carregar</b>.</span></label>
+      <label style="display:grid;gap:4px;font-size:12px;color:var(--muted)"><b style="color:var(--fg)">Ou escolher arquivos (PDF, XML ou .zip)</b><input type="file" id="docfiles" multiple accept=".pdf,.xml,.zip"><span>Pode selecionar vários PDFs de uma vez, ou o .zip direto.</span></label>
+    </div>
     <div id="doc-res" style="margin-top:10px"></div></div>`;
 }
 function ligarDocsImport(){
   const inp=$("#docdir");if(!inp)return;
   const FIL={"000161":"0101","000323":"0103","000404":"0104","000676":"0106","001214":"0112","001052":"0110"};
-  inp.onchange=async()=>{const files=[...inp.files].filter(f=>/\.(pdf|xml)$/i.test(f.name));const res=$("#doc-res");
+  const processar=async(lista)=>{const files=lista.filter(f=>/\.(pdf|xml)$/i.test(f.name));const res=$("#doc-res");
     res.innerHTML=`<p class="muted" style="margin:0">Lendo ${files.length} arquivos…</p>`;
     const byNum={};for(const n of (S.all||S.base)){const k=parseInt(n.num,10);(byNum[k]=byNum[k]||[]).push(n)}
     const ces=cessoes();const plano=[],fora=[],seen=new Set();
@@ -1024,6 +1027,15 @@ function ligarDocsImport(){
       if(ok)logArq("enviado",`${ok} arquivos pela importação de pasta`);carregarDix();
       st.textContent="";toast(`${ok} arquivos enviados`+(er?` · ${er} com erro`:""));res.insertAdjacentHTML("beforeend",`<p style="margin:8px 0 0" class="${er?"":"muted"}">Pronto: ${ok} enviados${er?`, ${er} com erro`:""}.</p>${er?`<div style="font-size:12px;max-height:160px;overflow:auto">${erros.slice(0,50).map(esc).join("<br>")}</div>`:""}`)};
   };
+  inp.onchange=()=>processar([...inp.files]);
+  const fi=$("#docfiles");if(fi)fi.onchange=async()=>{const out=[];const res=$("#doc-res");
+    for(const f of fi.files){if(/\.zip$/i.test(f.name)){if(!window.JSZip){toast("Não deu para abrir o .zip. Recarregue a página.");continue}
+        res.innerHTML=`<p class="muted" style="margin:0">Abrindo ${esc(f.name)}…</p>`;
+        try{const z=await JSZip.loadAsync(f);for(const e of Object.values(z.files)){if(e.dir||!/\.(pdf|xml)$/i.test(e.name))continue;
+          const nm=e.name.split("/").pop();const b=await e.async("blob");const nf=new File([b],nm,{type:/\.pdf$/i.test(nm)?"application/pdf":"text/xml"});
+          try{Object.defineProperty(nf,"webkitRelativePath",{value:f.name.replace(/\.zip$/i,"")+"/"+e.name})}catch(x){}out.push(nf)}}catch(e){toast("Não deu para abrir "+f.name)}}
+      else out.push(f)}
+    processar(out)};
 }
 
 /* ---------- clientes ---------- */
