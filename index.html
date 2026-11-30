@@ -836,24 +836,52 @@ function resumoCliente(o){
       <tr><td colspan="3"><b>Total com fundos</b></td><td class="r num"><b>${linhas.reduce((t,x)=>t+x.n,0)}</b></td><td class="r num"><b>${money(linhas.reduce((t,x)=>t+x.v,0))}</b></td><td class="r num"><b>${money(linhas.reduce((t,x)=>t+x.s,0))}</b></td></tr>
       </tbody></table></div>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Nenhuma nota deste cliente foi descontada.</p>`}</div>`;
 }
-async function renderDocsCliente(o){
+async function renderDocsCliente(o,verQuit){
   const box=$("#docs-cli");if(!box)return;const key=digits(o.cpf)||o.cli;
   const ns=(S.all||S.base).filter(n=>(digits(n.cpf)||n.cli)===key&&n.ven>=String(new Date().getFullYear()));
   const dirs=[...new Set(ns.map(n=>"nota/"+nfKey(n)))];
   box.innerHTML=`<span class="eyebrow">Boletos e notas do cliente</span><div class="muted" style="font-size:12px;margin-top:6px">Procurando arquivos de ${dirs.length} notas…</div>`;
-  const out=[];for(let i=0;i<dirs.length;i+=6){const r=await Promise.all(dirs.slice(i,i+6).map(listDir));r.forEach(x=>out.push(...x))}
-  const bol=out.filter(f=>f.tipo==="Boleto"),nts=out.filter(f=>f.tipo!=="Boleto");
+  const byDir={};for(let i=0;i<dirs.length;i+=6){const r=await Promise.all(dirs.slice(i,i+6).map(listDir));r.forEach((x,j)=>byDir[dirs[i+j]]=x)}
+  const bPar=f=>{const x=/BOLETO NF\s*0*\d+(?:-(\d+))?/i.exec(f.name);return x&&x[1]?parseInt(x[1],10):null};
   const vOf=f=>{const x=/VENC (\d\d)-(\d\d)-(\d{4})/i.exec(f.name);return x?`${x[3]}-${x[2]}-${x[1]}`:""};
-  const gv={};bol.forEach(f=>{const v=vOf(f);(gv[v]=gv[v]||[]).push(f)});const vs=Object.keys(gv).sort();
-  const nm=slug(o.nome);
-  box.innerHTML=`<span class="eyebrow">Boletos e notas do cliente</span>
-    ${out.length?`${bol.length?`<div style="margin:10px 0 4px;font-size:13px"><b>Baixar boletos de uma vez</b> <span class="muted">(um PDF só, um boleto por página)</span></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${vs.length>1?`<button class="btn sm pri" data-bpdf="*">Todos (${bol.length})</button>`:""}${vs.map(v=>`<button class="btn sm${vs.length===1?" pri":""}" data-bpdf="${v}">${v?"Venc. "+dBR(v):"Sem data"} (${gv[v].length})</button>`).join("")}</div>`:""}
-      <div class="row" style="margin:10px 0;gap:6px">${bol.length?`<button class="btn sm" id="zb">Boletos em .zip (${bol.length})</button>`:""}${nts.length?`<button class="btn sm" id="zn">Notas em .zip (${nts.length})</button>`:""}<button class="btn sm" id="za">Tudo em .zip (${out.length})</button></div>
-    <details><summary class="muted" style="cursor:pointer;font-size:12px">Ver os ${out.length} arquivos um por um</summary><div class="list" style="margin-top:6px">${docRows(bol,false)}${docRows(nts,false)}</div></details>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Nenhum boleto ou nota anexado para este cliente.</p>`}`;
-  box.onclick=e=>{const d=e.target.closest("[data-dl]");if(d)return baixar(d.dataset.dl,d.dataset.nm);
-    const bp=e.target.closest("[data-bpdf]");if(bp){const v=bp.dataset.bpdf;return baixarBoletosPDF(v==="*"?bol:gv[v],`Boletos ${nm}${v&&v!=="*"?" - VENC "+dBR(v).replace(/\//g,"-"):""}`,bp)}
-    if(e.target.closest("#zb"))baixarZip(bol,`Boletos - ${nm}.zip`);if(e.target.closest("#zn"))baixarZip(nts,`Notas - ${nm}.zip`);if(e.target.closest("#za"))baixarZip(out,`Documentos - ${nm}.zip`)};
+  /* uma linha por nota/parcela, com os arquivos dela */
+  const rows=[];
+  let nQuit=0;
+  for(const n of ns){const fs=byDir["nota/"+nfKey(n)]||[];if(!fs.length)continue;const p=parseInt(n.par,10)||0;
+    if(status(n)==="quitada"&&!verQuit){nQuit++;continue}
+    const irm=ns.filter(x=>nfKey(x)===nfKey(n)).length;
+    const bol=fs.filter(f=>f.tipo==="Boleto"&&(()=>{const bp=bPar(f);return bp==null?(p<=1):(!p?irm===1:bp===p)})());
+    rows.push({n,k:status(n),m:mk(n.id),xml:fs.find(f=>f.tipo==="XML da nota"),pdf:fs.find(f=>f.tipo==="PDF da nota"),bol})}
+  rows.sort((x,y)=>x.n.ven<y.n.ven?-1:x.n.ven>y.n.ven?1:x.n.num.localeCompare(y.n.num)||String(x.n.par).localeCompare(String(y.n.par)));
+  if(!rows.length){box.innerHTML=`<span class="eyebrow">Boletos e notas do cliente</span><p class="muted" style="font-size:12px;margin:8px 0 0">${nQuit?`Só tem documentos de notas já quitadas. <a href="#" id="dc-q">Mostrar ${nQuit}</a>`:"Nenhum boleto ou nota anexado para este cliente."}</p>`;box.onclick=e=>{if(e.target.id==="dc-q"){e.preventDefault();renderDocsCliente(o,true)}};return}
+  const allBol=rows.flatMap(r=>r.bol),gv={};allBol.forEach(f=>{const v=vOf(f);(gv[v]=gv[v]||[]).push(f)});const vs=Object.keys(gv).sort();
+  const sel=new Set();const nm=slug(o.nome);
+  const ic=(f,t)=>f?`<button class="btn sm" data-dl="${esc(f.path)}" data-nm="${esc(f.name)}" title="${esc(f.name)}">${t}</button>`:`<span class="muted" style="font-size:11px">falta</span>`;
+  const grupos={};rows.forEach((r,i)=>{(grupos[r.n.ven]=grupos[r.n.ven]||[]).push(i)});
+  box.innerHTML=`<div class="row" style="justify-content:space-between;align-items:baseline"><span class="eyebrow">Boletos e notas do cliente</span><span class="muted" style="font-size:12px">${rows.length} notas · ${allBol.length} boletos${nQuit?` · <a href="#" id="dc-q">mostrar ${nQuit} quitadas</a>`:verQuit?` · <a href="#" id="dc-q0">esconder quitadas</a>`:""}</span></div>
+    ${allBol.length?`<div style="margin:10px 0 6px;font-size:13px"><b>Boletos num PDF só</b> <span class="muted">(um por página)</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${vs.map(v=>`<button class="btn sm pri" data-bpdf="${v}">Venc. ${v?dBR(v):"sem data"} · ${gv[v].length}</button>`).join("")}${vs.length>1?`<button class="btn sm" data-bpdf="*">Todos · ${allBol.length}</button>`:""}</div>`:""}
+    <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th style="width:28px"><input type="checkbox" id="dc-all" aria-label="Selecionar todas"></th><th>NF</th><th>Fundo</th><th class="r">Valor</th><th>Nota</th><th>Boleto</th></tr></thead><tbody>
+    ${Object.keys(grupos).sort().map(v=>`<tr><td colspan="6" style="background:var(--sunk);font-size:12px"><b>Vencimento ${dBR(v)}</b> <span class="muted">· ${grupos[v].length} ${grupos[v].length===1?"nota":"notas"} · ${money(grupos[v].reduce((t,i)=>t+amount(rows[i].n,rows[i].k),0))}</span></td></tr>`+
+      grupos[v].map(i=>{const r=rows[i];return `<tr><td><input type="checkbox" data-dsel="${i}" aria-label="Selecionar NF ${r.n.num}"></td>
+        <td class="num">${r.n.num.replace(/^0+/,"")}${r.n.par?`<span class="muted">/${esc(r.n.par)}</span>`:""}</td>
+        <td style="font-size:12px">${r.m?esc(r.m.fundo):r.k==="livre"?`<span class="muted">sem fundo</span>`:pill(r.k)}</td>
+        <td class="r num">${money(amount(r.n,r.k))}</td>
+        <td><span class="row" style="gap:4px;flex-wrap:nowrap">${ic(r.pdf,"PDF")}${ic(r.xml,"XML")}</span></td>
+        <td><span class="row" style="gap:4px;flex-wrap:nowrap">${r.bol.length?r.bol.map(f=>ic(f,r.bol.length>1?"Boleto "+dBR(vOf(f)).slice(0,5):"Boleto")).join(""):`<span class="muted" style="font-size:11px">falta</span>`}</span></td></tr>`}).join("")).join("")}
+    </tbody></table></div>
+    <div class="row" id="dc-bar" style="gap:6px;margin-top:10px;flex-wrap:wrap"><span class="muted" style="font-size:12px" id="dc-n">Marque as notas para baixar só algumas.</span>
+      <button class="btn sm pri" id="dc-b" disabled>Boletos selecionados (PDF)</button><button class="btn sm" id="dc-z" disabled>Notas selecionadas (.zip)</button><button class="btn sm" id="dc-t" disabled>Tudo das selecionadas (.zip)</button></div>`;
+  const pick=()=>[...sel].map(i=>rows[i]);
+  const upd=()=>{const n=sel.size;$("#dc-n").textContent=n?`${n} ${n===1?"nota selecionada":"notas selecionadas"}`:"Marque as notas para baixar só algumas.";["#dc-b","#dc-z","#dc-t"].forEach(x=>$(x).disabled=!n)};
+  box.onclick=e=>{if(e.target.id==="dc-q"||e.target.id==="dc-q0"){e.preventDefault();return renderDocsCliente(o,e.target.id==="dc-q")}
+    const d=e.target.closest("[data-dl]");if(d)return baixar(d.dataset.dl,d.dataset.nm);
+    const bp=e.target.closest("[data-bpdf]");if(bp){const v=bp.dataset.bpdf;return baixarBoletosPDF(v==="*"?allBol:gv[v],`Boletos ${nm}${v&&v!=="*"?" - VENC "+dBR(v).replace(/\//g,"-"):""}`,bp)}
+    if(e.target.id==="dc-b")return baixarBoletosPDF(pick().flatMap(r=>r.bol),`Boletos ${nm} - ${sel.size} notas`,e.target);
+    if(e.target.id==="dc-z")return baixarZip(pick().flatMap(r=>[r.pdf,r.xml].filter(Boolean)),`Notas - ${nm}.zip`);
+    if(e.target.id==="dc-t")return baixarZip(pick().flatMap(r=>[r.pdf,r.xml,...r.bol].filter(Boolean)),`Documentos - ${nm}.zip`)};
+  box.onchange=e=>{if(e.target.id==="dc-all"){sel.clear();if(e.target.checked)rows.forEach((r,i)=>sel.add(i));box.querySelectorAll("[data-dsel]").forEach(c=>c.checked=e.target.checked);return upd()}
+    const c=e.target.closest("[data-dsel]");if(c){const i=+c.dataset.dsel;c.checked?sel.add(i):sel.delete(i);upd()}};
 }
 /* junta vários boletos (PDF) num PDF só */
 let _pdfLib=null;
