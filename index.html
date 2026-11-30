@@ -579,17 +579,14 @@ function renderPainel(){
       ${(()=>{const x=custoCes(c);return x?`<td class="r num">${Math.round(x.prazo)} dias</td><td class="r num">${pct(x.am)}</td>`:`<td class="r muted">–</td><td class="r muted">–</td>`})()}</tr>`).join("")}
     <tr><td colspan="3"><b>Total</b></td><td class="r num"><b>${money(ces.reduce((s,c)=>s+c.bruto,0))}</b></td><td class="r num"><b>${money(liq)}</b></td><td class="r num"><b>${money(custo)}</b></td><td class="r num"><b>${bruto?(custo/bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":""}</b></td><td colspan="3"></td></tr>
     </tbody></table></div>`:`<div class="empty">Nenhuma nota cedida ainda.</div>`}</div>`;
-  const sc={};rows.filter(r=>r.k==="livre").forEach(r=>{const k=r.n.cli;const o=sc[k]||(sc[k]={nome:r.n.nome,v:0,n:0,na:naoAutorizado(r.n)});o.v+=r.a;o.n++});
-  const top=Object.values(sc).sort((a,b)=>b.v-a.v).slice(0,10);
   const semArq=rows.filter(r=>(r.k==="antecipada"||r.k==="analise"||r.k==="aprovada"||r.k==="livre")&&arq(r.n)!=="PX");
   const blqComFundo=rows.filter(r=>marked(r.k)&&bloqueio(r.n));
-  h+=`<div class="grid2"><div class="panel"><h2>Maiores sacados disponíveis</h2>${top.length?`<div class="list">${top.map(o=>`<div class="it"><span class="nome" style="max-width:none">${esc(o.nome)} ${o.na?`<span class="tag">${esc(o.na)}</span>`:""}</span><span class="num">${short(o.v)} <span class="muted">· ${o.n}</span></span></div>`).join("")}</div>`:`<div class="empty">Nada disponível no recorte.</div>`}</div>
-   <div class="panel"><h2 style="justify-content:space-between">Pendências <button class="btn sm" data-gopend>Ver todas</button></h2><div class="list">
+  h+=`<div class="panel" style="margin-bottom:16px"><h2 style="justify-content:space-between">Pendências <button class="btn sm" data-gopend>Ver todas</button></h2><div class="list">
     <div class="it"><span>Notas sem PDF e XML baixados</span><button class="btn sm" data-pend="arq">${semArq.length} notas</button></div>
     <div class="it"><span>Disponíveis de clientes não autorizados</span><button class="btn sm" data-pend="na">${livreNA.length} notas</button></div>
     <div class="it"><span>Cedidas, mas de cliente ou nota bloqueada</span><button class="btn sm" data-pend="blq">${blqComFundo.length} notas</button></div>
     <div class="it"><span>Aguardando aprovação do fundo</span><button class="btn sm" data-pend="an">${cnt.analise} notas</button></div>
-   </div></div></div>`;
+   </div></div>`;
   $("#main").innerHTML=h;
   $("#main").onclick=e=>{
     if(e.target.closest("[data-gopend]")){go("pendencias");return}
