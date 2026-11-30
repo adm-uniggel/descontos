@@ -547,9 +547,6 @@ function renderPainel(){
   h+=conciliacao(rows,total);
   h+=porAno();
   const saldoTot=Object.values(sum).reduce((a,b)=>a+b,0)||1;
-  h+=`<div class="panel" style="margin-bottom:16px"><span class="eyebrow">Saldo do recorte por situação</span>
-    <div class="stack">${Object.keys(ST).filter(k=>sum[k]>0).map(k=>`<span style="width:${(sum[k]/saldoTot*100).toFixed(2)}%;background:${ST[k].c}" title="${ST[k].l}: ${money(sum[k])}"></span>`).join("")}</div>
-    <div class="legend">${Object.keys(ST).filter(k=>sum[k]>0).map(k=>`<span><i class="dot" style="background:${ST[k].c}"></i>${ST[k].l} <span class="num">${short(sum[k])}</span></span>`).join("")}</div></div>`;
   // por fundo (todas as cessões, como na planilha) + em análise do recorte
   const fx={};
   ces.forEach(c=>{const o=fx[c.fundo]||(fx[c.fundo]={bruto:0,liq:0,an:0});o.bruto+=c.bruto;o.liq+=c.liquido||0});
@@ -563,7 +560,7 @@ function renderPainel(){
   const mm={};rows.filter(r=>r.k==="livre").forEach(r=>{const k=r.n.ven.slice(0,7);mm[k]=(mm[k]||0)+r.a});
   const mk2=Object.keys(mm).sort();const mmax=Math.max(1,...Object.values(mm));
   const months=mk2.length?`<div class="months">${mk2.map(k=>`<div class="m" title="${money(mm[k])}"><em>${(mm[k]/1e6).toLocaleString("pt-BR",{maximumFractionDigits:1})}</em><span class="b" style="height:${mm[k]/mmax*100}%"></span><small>${MES[+k.slice(5,7)-1]}/${k.slice(2,4)}</small></div>`).join("")}</div><div class="muted" style="font-size:12px;margin-top:6px">Valores em R$ milhões, pelo mês de vencimento.</div>`:`<div class="empty">Nenhuma nota livre no recorte.</div>`;
-  h+=`<div class="grid2"><div class="panel"><h2>Descontos por fundo</h2>${fundoTbl}</div><div class="panel"><h2>Disponível para antecipar, por vencimento</h2>${months}</div></div>`;
+  h+=`<div class="panel" style="margin-bottom:16px"><h2>Descontos por fundo</h2>${fundoTbl}</div>`;
   // recompras
   if(recAll.length){recAll.sort((a,b)=>(a.situacao==="feita")-(b.situacao==="feita")||String(a.pagoEm||"").localeCompare(String(b.pagoEm||"")));
   h+=`<div class="panel" style="margin-bottom:16px"><h2>Recompras</h2><p class="muted" style="margin:-4px 0 10px;font-size:13px">Notas cedidas que precisam voltar para a Uniggel (pagamento direto, devolução, taxa tecnológica, baixa parcial). A recompra devolve o valor ao fundo.</p>
@@ -582,7 +579,6 @@ function renderPainel(){
       ${(()=>{const x=custoCes(c);return x?`<td class="r num">${Math.round(x.prazo)} dias</td><td class="r num">${pct(x.am)}</td>`:`<td class="r muted">–</td><td class="r muted">–</td>`})()}</tr>`).join("")}
     <tr><td colspan="3"><b>Total</b></td><td class="r num"><b>${money(ces.reduce((s,c)=>s+c.bruto,0))}</b></td><td class="r num"><b>${money(liq)}</b></td><td class="r num"><b>${money(custo)}</b></td><td class="r num"><b>${bruto?(custo/bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":""}</b></td><td colspan="3"></td></tr>
     </tbody></table></div>`:`<div class="empty">Nenhuma nota cedida ainda.</div>`}</div>`;
-  h+=painelCusto(ces);
   const sc={};rows.filter(r=>r.k==="livre").forEach(r=>{const k=r.n.cli;const o=sc[k]||(sc[k]={nome:r.n.nome,v:0,n:0,na:naoAutorizado(r.n)});o.v+=r.a;o.n++});
   const top=Object.values(sc).sort((a,b)=>b.v-a.v).slice(0,10);
   const semArq=rows.filter(r=>(r.k==="antecipada"||r.k==="analise"||r.k==="aprovada"||r.k==="livre")&&arq(r.n)!=="PX");
