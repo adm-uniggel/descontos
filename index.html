@@ -669,12 +669,12 @@ function renderNotas(){
   if(!rows.length){h+=`<div class="panel empty">Nenhuma nota com esses filtros.</div>`}
   else{
   h+=`<div class="tbl-wrap"><table><thead><tr>
-    ${S.canWrite?`<th style="width:30px"><input type="checkbox" id="selall" aria-label="Selecionar todas" ${allSel?"checked":""}></th>`:""}
+    ${true?`<th style="width:30px"><input type="checkbox" id="selall" aria-label="Selecionar todas" ${allSel?"checked":""}></th>`:""}
     <th data-sort="num">NF${arrow("num")}</th><th data-sort="nome">Cliente${arrow("nome")}</th><th data-sort="doc">CPF / CNPJ${arrow("doc")}</th><th data-sort="ven">Vencimento${arrow("ven")}</th><th class="r" data-sort="val">Saldo${arrow("val")}</th><th data-sort="st">Situação${arrow("st")}</th><th data-sort="fundo">Fundo / cessão${arrow("fundo")}</th><th>Arquivos</th></tr></thead><tbody>`;
   for(const r of rows.slice(0,S.limit)){
     const n=r.n,m=mk(n.id),b=bloqueio(n),na=naoAutorizado(n),a=arq(n);
     h+=`<tr class="click ${S.sel.has(n.id)?"sel":""}" data-id="${n.id}">
-      ${S.canWrite?`<td><input type="checkbox" data-ck="${n.id}" ${S.sel.has(n.id)?"checked":""} aria-label="Selecionar NF ${n.num}"></td>`:""}
+      ${true?`<td><input type="checkbox" data-ck="${n.id}" ${S.sel.has(n.id)?"checked":""} aria-label="Selecionar NF ${n.num}"></td>`:""}
       <td class="num">${n.num.replace(/^0+/,"")}${n.par?`<span class="muted">/${esc(n.par)}</span>`:""}</td>
       <td><div class="nome" title="${esc(n.nome)}">${esc(n.nome)}</div>${n.obsP?`<div class="muted" style="font-size:11px">${esc(n.obsP)}</div>`:""}${b&&r.k!=="bloqueada"?`<span class="tag bad">${esc(b.motivo||"bloqueado")}</span> `:""}${na?`<span class="tag">${esc(na)}</span>`:""}</td>
       <td class="num" style="white-space:nowrap">${fmtDoc(n.cpf)}${pessoa(n)?` <span class="muted" style="font-size:11px">${pessoa(n)}</span>`:""}</td>
@@ -716,11 +716,12 @@ function parseBR(s){s=String(s||"").trim();if(!s)return NaN;if(/,/.test(s))s=s.r
 /* ---------- ações em lote ---------- */
 function renderBulk(){
   let el=$("#bulk");
-  if(S.tab!=="notas"||!S.sel.size||!S.canWrite){if(el)el.remove();return}
+  if(S.tab!=="notas"||!S.sel.size){if(el)el.remove();return}
+  if(el&&el.dataset.w!==String(!!S.canWrite)){el.remove();el=null}
   const sel=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean);
   const tot=sel.reduce((s,n)=>s+amount(n,status(n)),0);
-  if(!el){el=document.createElement("div");el.id="bulk";el.className="bulk";document.body.appendChild(el);
-    el.innerHTML=`<div class="wrap"><b id="bk-n"></b>
+  if(!el){el=document.createElement("div");el.id="bulk";el.className="bulk";el.dataset.w=String(!!S.canWrite);document.body.appendChild(el);
+    el.innerHTML=S.canWrite?`<div class="wrap"><b id="bk-n"></b>
       <select id="bk-et" aria-label="Situação">${ETAPAS.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select>
       <input type="text" id="bk-f" list="dl-fundos" placeholder="Fundo" style="width:150px" aria-label="Fundo">
       <input type="text" id="bk-c" placeholder="Nº da cessão" style="width:140px" aria-label="Número da cessão">
@@ -730,15 +731,20 @@ function renderBulk(){
       <button class="btn" id="bk-bol" title="Junta num PDF só os boletos das notas selecionadas">Baixar boletos</button>
       <button class="btn" id="bk-env" title="Baixa um .zip com a planilha das notas e os XMLs e PDFs para mandar ao fundo">Gerar envio p/ fundo</button>
       <button class="btn" id="bk-arq">Marcar PDF e XML baixados</button>
+      <button class="btn" id="bk-x">Desmarcar</button></div>`
+    :`<div class="wrap"><b id="bk-n"></b>
+      <button class="btn pri" id="bk-bol" title="Junta num PDF só os boletos das notas selecionadas">Baixar boletos</button>
+      <button class="btn" id="bk-env" title="Baixa um .zip com a planilha das notas e os PDFs e XMLs das notas selecionadas">Baixar notas (PDF e XML)</button>
+      <button class="btn" id="bk-cp">Copiar lista</button>
       <button class="btn" id="bk-x">Desmarcar</button></div>`;
-    $("#bk-ap").onclick=async()=>{const f=$("#bk-f").value.trim(),et=$("#bk-et").value,c=$("#bk-c").value.trim();
+    if(S.canWrite){$("#bk-ap").onclick=async()=>{const f=$("#bk-f").value.trim(),et=$("#bk-et").value,c=$("#bk-c").value.trim();
       if(!f)return toast("Informe o fundo");await saveMarcas([...S.sel],{fundo:f,etapa:et,cessao:c});ensureFundo(f);S.sel.clear();render()};
-    $("#bk-clr").onclick=async()=>{await clearMarcas([...S.sel]);S.sel.clear();render()};
+    $("#bk-clr").onclick=async()=>{await clearMarcas([...S.sel]);S.sel.clear();render()};}
     $("#bk-cp").onclick=()=>copyList([...S.sel]);
     $("#bk-bol").onclick=async()=>{const b=$("#bk-bol");b.disabled=true;toast("Procurando os boletos…");const ns=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean);
       const fs=await boletosDasNotas(ns);b.disabled=false;if(!fs.length)return toast("Nenhum boleto anexado nessas notas.");baixarBoletosPDF(fs,`Boletos ${ns.length} notas ${new Date().toLocaleDateString("pt-BR").replace(/\//g,"-")}`,b)};
-    $("#bk-env").onclick=async()=>{const b=$("#bk-env");b.disabled=true;try{await gerarEnvio([...S.sel],$("#bk-f").value.trim())}catch(e){toast("Não deu para montar o envio.")}b.disabled=false};
-    $("#bk-arq").onclick=async()=>{const m={};[...S.sel].forEach(id=>{const n=S.byId.get(id);if(n)m[n.fil+"_"+parseInt(n.num,10)]="PX"});
+    $("#bk-env").onclick=async()=>{const b=$("#bk-env");b.disabled=true;try{await gerarEnvio([...S.sel],$("#bk-f")?$("#bk-f").value.trim():"notas")}catch(e){toast("Não deu para montar o envio.")}b.disabled=false};
+    if(S.canWrite)$("#bk-arq").onclick=async()=>{const m={};[...S.sel].forEach(id=>{const n=S.byId.get(id);if(n)m[n.fil+"_"+parseInt(n.num,10)]="PX"});
       try{await S.db.doc("config/arquivos").update({m})}catch(e){try{await S.db.doc("config/arquivos").set({m:{...S.arquivos,...m}})}catch(e2){return toast(dbErr(e2))}}
       toast(`${Object.keys(m).length} notas marcadas com PDF e XML`);S.sel.clear();render()};
     $("#bk-x").onclick=()=>{S.sel.clear();render()};
