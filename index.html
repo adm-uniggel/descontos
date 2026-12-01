@@ -1295,7 +1295,7 @@ function pendGrupos(){
   add("saldoMenor","Saldo menor que o valor cedido","Teve baixa parcial ou NCC depois da cessão: o boleto do fundo cobra a mais e pode precisar de recompra.",
     all.filter(r=>r.k==="antecipada"&&r.n.saldo>0.009&&r.n.saldo<faceV(r.n)-0.01),r=>`cedido ${money(faceV(r.n))} · saldo ${money(r.n.saldo)}`);
   add("zerada","Antecipadas com saldo zero antes do vencimento","A nota foi baixada no Protheus antes de vencer: o cliente pagou à Uniggel? Avisar o fundo ou fazer a recompra.",
-    ativ.filter(r=>r.m&&r.m.etapa==="cedida"&&!(r.n.saldo>0)&&!recP_(r.n)),r=>`cedido ${money(faceV(r.n))}`);
+    ativ.filter(r=>r.m&&r.m.etapa==="cedida"&&!(r.n.saldo>0)&&!S.recompras[r.n.id]),r=>`cedido ${money(faceV(r.n))}`);
   add("vencidas","Vencidas em aberto","Antecipadas ou em cobrança que já venceram e ainda têm saldo.",
     all.filter(r=>(r.k==="antecipada"||r.k==="cobranca")&&r.n.ven<t&&r.n.saldo>0),r=>`venceu ${dBR(r.n.ven)}`);
   add("blq","Com fundo, mas de cliente ou nota bloqueada","Notas bloqueadas que estão em análise, aprovadas, reservadas ou cedidas.",
