@@ -1011,6 +1011,7 @@ function ligarDocsImport(){
       let c=byNum[parseInt(m[1],10)]||[];
       if(new Set(c.map(n=>n.fil)).size>1&&/\.xml$/i.test(f.name)){try{const x=await f.text();const cn=(/<emit>\s*<CNPJ>(\d{14})/.exec(x)||[])[1];const fl=cn&&FIL[cn.slice(-6)];if(fl)c=c.filter(n=>n.fil===fl)}catch(e){}}
       if(new Set(c.map(n=>n.fil)).size>1){const c2=c.filter(n=>{const toks=norm(n.nome).split(" ").filter(t=>t.length>3).slice(0,2);return toks.length&&toks.every(t=>U.includes(t))});if(c2.length)c=c2}
+      if(bol&&new Set(c.map(n=>n.fil)).size>1){const v=/VENC\s*(\d\d)-(\d\d)-(\d{4})/i.exec(f.name);if(v){const iso=`${v[3]}-${v[2]}-${v[1]}`;const c4=c.filter(n=>n.ven===iso||n.ven0===iso);if(c4.length)c=c4}}
       if(new Set(c.map(n=>n.fil)).size!==1){fora.push(rel);continue}
       const n0=c[0],ext=f.name.split(".").pop().toLowerCase();
       const fname=bol?slug(f.name):`NF ${String(parseInt(n0.num,10)).padStart(6,"0")} - ${slug(n0.nome)}.${ext}`;
