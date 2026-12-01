@@ -1440,6 +1440,7 @@ function descHist(h){const d=h.depois||{},a=h.antes||{};
   return `${esc(h.col)}/${esc(h.doc_id)} (${esc(h.acao)})`}
 async function renderHistBackup(){
   const box=$("#hist-box");if(!box)return;
+  if(!S.canWrite){box.innerHTML="";return}
   const [{data:hs},bk]=await Promise.all([SB.from("historico").select("em,email,col,doc_id,acao,antes,depois").order("em",{ascending:false}).limit(150),
     S.canWrite?SB.from("backups").select("id,em,docs").order("em",{ascending:false}).limit(8):Promise.resolve({data:[]})]);
   const bks=(bk&&bk.data)||[];
