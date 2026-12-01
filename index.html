@@ -435,7 +435,7 @@ function cessoes(){
     const key=m.fundo+"|"+(m.cessao||"");const o=g[key]||(g[key]={key,fundo:m.fundo,cessao:m.cessao||"",bruto:0,n:0,fv:0});const fv=(typeof m.vcess==="number"?m.vcess:(n?n.valor:0));o.bruto+=fv;o.n++;if(n)o.fv+=fv*Date.parse(n.ven)}
   Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.data=v.data||""}});
   Object.values(g).forEach(o=>{if(!o.data){const x=/^(20\d{2})(\d{2})(\d{2})/.exec(o.cessao);if(x&&+x[2]>=1&&+x[2]<=12&&+x[3]>=1&&+x[3]<=31){o.data=`${x[1]}-${x[2]}-${x[3]}`;o.dataPeloNum=true}}});
-  return Object.values(g).sort((a,b)=>a.fundo.localeCompare(b.fundo)||String(a.cessao).localeCompare(String(b.cessao)));
+  return Object.values(g).sort((a,b)=>(a.data||"9999").localeCompare(b.data||"9999")||a.fundo.localeCompare(b.fundo)||String(a.cessao).localeCompare(String(b.cessao)));
 }
 function descontadas(){
   const py=S.f.de?String(+S.f.de.slice(0,4)-1):null;
