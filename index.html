@@ -516,7 +516,7 @@ function renderPainel(){
   const semLiq=ces.length-comLiq.length;
   const emAn=sum.analise+sum.aprovada,emAnN=cnt.analise+cnt.aprovada;
   const livreNA=rows.filter(r=>r.k==="livre"&&naoAutorizado(r.n));
-  const quitL=S.base.filter(n=>S.baixas[n.id]&&!(S.recompras[n.id]&&S.recompras[n.id].situacao!=="feita")&&(!S.f.nat||n.nat===S.f.nat));const quitN=quitL.length,quitV=quitL.reduce((t,n)=>t+(n.saldo0||0),0);
+  const quitL=S.base.filter(n=>S.baixas[n.id]&&!S.baixas[n.id].foraLiq&&!(S.recompras[n.id]&&S.recompras[n.id].situacao!=="feita")&&(!S.f.nat||n.nat===S.f.nat));const quitN=quitL.length,quitV=quitL.reduce((t,n)=>t+(n.saldo0||0),0);
   const recAll=Object.entries(S.recompras).map(([id,r])=>({id,...r})),recP=recAll.filter(r=>r.situacao!=="feita"),recV=recP.reduce((t,r)=>t+(r.valor||0),0);
   const F=fatInfo();
   const yrs=(S.f.de&&S.f.ate&&S.f.de.slice(0,4)===S.f.ate.slice(0,4))?S.f.de.slice(0,4):"no recorte";
@@ -638,7 +638,7 @@ function notaRows(){
       if(k==="quit")return pago(n)&&!isR(n);if(k==="rec")return isR(n);if(k==="prorr"){const v=vencNovo(m);return v&&v.slice(0,4)!==y}return true}).map(n=>{const k2=status(n);return {n,k:k2,a:k==="ced"||k==="cob"||k==="quit"?(typeof mk(n.id).vcess==="number"?mk(n.id).vcess:n.valor):amount(n,k2)}})}
   if(S.pend==="fora"&&S.fat){const set=fatInfo().all;rows=scoped().filter(r=>!set.has(r.n.id))}
   if(S.pend==="ocultas")rows=(S.all||[]).filter(ocultar).map(n=>({n,k:status(n),a:n.valor}));
-  if(S.pend==="quit")rows=S.base.filter(n=>S.baixas[n.id]).map(n=>({n,k:status(n),a:n.saldo0||0}));
+  if(S.pend==="quit")rows=S.base.filter(n=>S.baixas[n.id]&&!S.baixas[n.id].foraLiq).map(n=>({n,k:status(n),a:n.saldo0||0}));
   return rows;
 }
 function renderNotas(){
