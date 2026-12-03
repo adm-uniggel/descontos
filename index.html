@@ -571,13 +571,13 @@ function renderPainel(){
     <tr><td colspan="3"><b>Pendente</b></td><td class="r num"><b>${money(recV)}</b></td><td colspan="${S.canWrite?3:2}"></td></tr></tbody></table></div></div>`;}
   // termos de cessão
   h+=`<div class="panel" style="margin-bottom:16px"><h2>Termos de cessão</h2>
-    ${ces.length?`<div class="tbl-wrap"><table><thead><tr><th>Fundo</th><th>Cessão</th><th class="r">Notas</th><th class="r">Valor bruto</th><th class="r">Líquido recebido</th><th class="r">Custo</th><th class="r">%</th><th>Data da cessão</th><th class="r">Prazo médio</th><th class="r">Taxa ao mês</th></tr></thead><tbody>
+    ${ces.length?`<div class="tbl-wrap"><table><thead><tr><th>Fundo</th><th>Cessão</th><th class="r">Notas</th><th class="r">Valor bruto</th><th class="r">Líquido recebido</th><th class="r">Custo</th><th class="r">%</th><th>Data da cessão</th><th class="r">Prazo médio</th><th class="r">Taxa ao mês</th><th>Termo</th></tr></thead><tbody>
     ${ces.map(c=>`<tr><td><b>${esc(c.fundo)}</b></td><td class="num">${esc(c.cessao)||"<span class='muted'>sem nº</span>"}</td><td class="r num">${c.n}</td><td class="r num">${money(c.bruto)}</td>
       <td class="r">${S.canWrite?`<input type="text" inputmode="decimal" class="num" data-liq="${esc(c.key)}" value="${c.liquido?c.liquido.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):""}" placeholder="informar" style="width:140px;text-align:right" aria-label="Líquido recebido da cessão ${esc(c.cessao)}">`:`<span class="num">${c.liquido?money(c.liquido):"–"}</span>`}${c.subst?`<div class="muted" style="font-size:11px;white-space:nowrap" title="${esc(c.substObs||"")}">+ ${money(c.subst)} em substituição</div>`:""}</td>
       <td class="r num">${c.liquido?money(c.bruto-c.liquido-(c.subst||0)):"–"}</td><td class="r num">${c.liquido?((c.bruto-c.liquido-(c.subst||0))/c.bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":"–"}</td>
       <td>${S.canWrite?`<input type="date" data-cesdt="${esc(c.key)}" value="${esc(c.data||"")}" aria-label="Data da cessão ${esc(c.cessao)}" style="width:140px">${c.dataPeloNum?`<div class="muted" style="font-size:10px">pelo nº da cessão</div>`:""}`:`<span class="num">${c.data?dBR(c.data):"–"}</span>`}</td>
-      ${(()=>{const x=custoCes(c);return x?`<td class="r num">${Math.round(x.prazo)} dias</td><td class="r num">${pct(x.am)}</td>`:`<td class="r muted">–</td><td class="r muted">–</td>`})()}</tr>`).join("")}
-    <tr><td colspan="3"><b>Total</b></td><td class="r num"><b>${money(ces.reduce((s,c)=>s+c.bruto,0))}</b></td><td class="r num"><b>${money(liq)}</b></td><td class="r num"><b>${money(custo)}</b></td><td class="r num"><b>${bruto?(custo/bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":""}</b></td><td colspan="3"></td></tr>
+      ${(()=>{const x=custoCes(c);return x?`<td class="r num">${Math.round(x.prazo)} dias</td><td class="r num">${pct(x.am)}</td>`:`<td class="r muted">–</td><td class="r muted">–</td>`})()}<td>${(()=>{const d=termoDir(c.fundo,c.cessao);return S.dix&&S.dix.has(d)?`<button class="btn sm" data-termo="${esc(d)}">Baixar</button>`:`<span class="muted" style="font-size:12px">sem termo</span>`})()}</td></tr>`).join("")}
+    <tr><td colspan="3"><b>Total</b></td><td class="r num"><b>${money(ces.reduce((s,c)=>s+c.bruto,0))}</b></td><td class="r num"><b>${money(liq)}</b></td><td class="r num"><b>${money(custo)}</b></td><td class="r num"><b>${bruto?(custo/bruto*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":""}</b></td><td colspan="4"></td></tr>
     </tbody></table></div>`:`<div class="empty">Nenhuma nota cedida ainda.</div>`}</div>`;
   const semArq=rows.filter(r=>(r.k==="antecipada"||r.k==="analise"||r.k==="aprovada"||r.k==="livre")&&arq(r.n)!=="PX");
   const blqComFundo=rows.filter(r=>marked(r.k)&&bloqueio(r.n));
@@ -589,6 +589,7 @@ function renderPainel(){
    </div></div>`;
   $("#main").innerHTML=h;
   $("#main").onclick=e=>{
+    const tb=e.target.closest("[data-termo]");if(tb){(async()=>{const fs=(await listDir(tb.dataset.termo)).filter(f=>/\.pdf$/i.test(f.name));if(!fs.length)return toast("Termo não encontrado.");for(const f of fs)await baixar(f.path,f.name)})();return}
     if(e.target.closest("[data-gopend]")){go("pendencias");return}
     const k=e.target.closest("[data-go]");if(k){S.fundoF="";S.q="";S.pend=null;go("notas",{st:k.dataset.go});return}
     const f=e.target.closest("[data-fundo]");if(f){S.fundoF=f.dataset.fundo;S.stF=new Set();S.q="";S.pend=null;go("notas");return}
