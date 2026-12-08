@@ -1271,7 +1271,7 @@ function boletosNota(n){const d=dixNota(n);if(!d||!d.boletos)return[];const p=pa
     .filter(b=>b&&(b.par==null||!p||b.par===p))}
 async function logArq(acao,qual){try{if(S.canWrite)await SB.from("historico").insert({col:"arquivo",doc_id:String(qual).slice(0,300),acao,email:(S.user&&S.user.email)||""})}catch(e){}}
 const cliKey=n=>digits(n.cpf)||n.cli;
-function docsCliente(cpf){const d=S.dix&&S.dix.get("cliente/"+cpf);return (d&&d.outros)||[]}
+function docsCliente(cpf){const d=S.dix&&S.dix.get("cliente/"+cpf);return ((d&&d.outros)||[]).filter(f=>!/^CARTA/i.test(f))}
 function docStatus(cpf){const fs=docsCliente(cpf);if(!fs.length)return {st:"falta",fs};
   const vs=fs.map(f=>(S.docval["cliente/"+cpf+"/"+f]||{}).validade||"");const t=hoje();
   if(vs.some(v=>v&&v>=t))return {st:"ok",fs};if(vs.some(v=>!v))return {st:"sem",fs};return {st:"vencido",fs}}
@@ -1418,9 +1418,9 @@ async function gerarEnvio(ids,fundo){
 async function renderDocsCad(o){
   const box=$("#docs-cad");if(!box)return;const cpf=digits(o.cpf);if(!cpf){box.innerHTML="";return}
   const dir="cliente/"+cpf;const fs=await listDir(dir);const t=hoje();
-  box.innerHTML=`<span class="eyebrow">IR, balanço e outros documentos do cliente</span>
-    <div class="list" style="margin-top:8px">${fs.length?fs.map(f=>{const v=(S.docval[f.path]||{}).validade||"";const st=!v?`<span class="tag">sem validade</span>`:v<t?`<span class="tag bad">vencido ${dBR(v)}</span>`:`<span class="tag ok">válido até ${dBR(v)}</span>`;
-      return `<div class="it"><span style="min-width:0"><span style="word-break:break-all">${esc(f.name)}</span> <span class="muted" style="font-size:11px">${kb(f.size)}</span><br>${st}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${S.canWrite?`<input type="date" data-val="${esc(f.path)}" value="${v}" aria-label="Validade" style="width:140px">`:""}<button class="btn sm" data-dl="${esc(f.path)}" data-nm="${esc(f.name)}">Baixar</button>${S.canWrite?`<button class="btn sm danger" data-rm="${esc(f.path)}">Apagar</button>`:""}</span></div>`}).join(""):`<div class="muted" style="font-size:12px">Nenhum documento anexado.</div>`}</div>
+  box.innerHTML=`<span class="eyebrow">IR, balanço, carta de cessão e outros documentos do cliente</span>
+    <div class="list" style="margin-top:8px">${fs.length?fs.map(f=>{const v=(S.docval[f.path]||{}).validade||"";const isC=/^CARTA/i.test(f.name);const st=isC?`<span class="tag ok">carta de cessão</span>`:!v?`<span class="tag">sem validade</span>`:v<t?`<span class="tag bad">vencido ${dBR(v)}</span>`:`<span class="tag ok">válido até ${dBR(v)}</span>`;
+      return `<div class="it"><span style="min-width:0"><span style="word-break:break-all">${esc(f.name)}</span> <span class="muted" style="font-size:11px">${kb(f.size)}</span><br>${st}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${S.canWrite&&!isC?`<input type="date" data-val="${esc(f.path)}" value="${v}" aria-label="Validade" style="width:140px">`:""}<button class="btn sm" data-dl="${esc(f.path)}" data-nm="${esc(f.name)}">Baixar</button>${S.canWrite?`<button class="btn sm danger" data-rm="${esc(f.path)}">Apagar</button>`:""}</span></div>`}).join(""):`<div class="muted" style="font-size:12px">Nenhum documento anexado.</div>`}</div>
     ${S.canWrite?`<div class="form" style="margin-top:10px"><div class="row"><label style="flex:1">Tipo<select id="dc-tipo"><option>IR</option><option>Balanço</option><option>Balancete</option><option>Contrato social</option><option>Outro</option></select></label><label style="flex:1">Válido até<input type="date" id="dc-val"></label></div>
       <label>Anexar arquivo<input type="file" id="dc-up" multiple accept=".pdf,.png,.jpg,.jpeg"></label><span class="muted" style="font-size:11px" id="dc-st"></span></div>`:""}`;
   box.onclick=async e=>{const d=e.target.closest("[data-dl]");if(d)return baixar(d.dataset.dl,d.dataset.nm);
