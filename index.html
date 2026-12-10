@@ -282,6 +282,7 @@ input[type=text],input[type=search],input[type=date],input[type=number],select,t
       <button role="tab" data-tab="notas" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Notas</span></button>
       <button role="tab" data-tab="clientes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span>Clientes</span></button>
       <button role="tab" data-tab="agenda" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Agenda</span></button>
+      <button role="tab" data-tab="calc" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/></svg><span>Calculadora</span></button>
       <button role="tab" data-tab="bloqueios" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg><span>Bloqueios</span></button>
       <button role="tab" data-tab="importar" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><span>Atualizar base</span></button>
   </nav>
@@ -1465,12 +1466,118 @@ async function renderHistBackup(){
     const blob=new Blob([JSON.stringify({docs:data.dados,em:data.em})],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`backup-descontos-${data.em.slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove()};
 }
 
+/* ---------- calculadora de deságio ---------- */
+const FERIADOS=new Set(["2026-01-01","2026-02-16","2026-02-17","2026-04-03","2026-04-21","2026-05-01","2026-06-04","2026-09-07","2026-10-12","2026-11-02","2026-11-15","2026-11-20","2026-12-25","2027-01-01","2027-02-08","2027-02-09","2027-03-26","2027-04-21","2027-05-01","2027-05-27","2027-09-07","2027-10-12","2027-11-02","2027-11-15","2027-11-20","2027-12-25","2028-01-01","2028-02-28","2028-02-29","2028-04-14","2028-04-21","2028-05-01","2028-06-15","2028-09-07","2028-10-12","2028-11-02","2028-11-15","2028-11-20","2028-12-25"]);
+const REGRAS0={ACREDITAR:{taxa:1.86,fTipo:"uteis",fDias:3,fixas:613.75,porTit:9.5,obs:"Taxa muda por operação (1,84% a 1,89%) para fechar ~2% a.m. efetiva. Cobranças: tarifas 400 + assinatura 59,99 + consultas 38,77 e 14,99 + recadastramento 50 + TED 50 + R$ 9,50 por título. Float: 3 dias úteis depois do vencimento."},
+  ATHENA:{taxa:1.80,fTipo:"corridos",fDias:2,fixas:0,porTit:0,obs:"Taxa de partida 1,80%. Float D+2; se cair no fim de semana ou feriado vai para o próximo dia útil. Tarifas de assinatura variam por operação."},
+  MULTIAGRO:{taxa:2.00,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:"Confirmar float e tarifas com o fundo."},
+  SOMMA:{taxa:2.10,fTipo:"uteis",fDias:0,fixas:500,porTit:0,obs:"Tarifa de R$ 500 no termo. Confirmar float com o fundo."}};
+const isoD=d=>d.toISOString().slice(0,10);
+const addD=(s,k)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+k);return isoD(d)};
+const diaUtil=s=>{const w=new Date(s+"T12:00:00Z").getUTCDay();return w!==0&&w!==6&&!FERIADOS.has(s)};
+const diffD=(a,b)=>Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/864e5);
+function floatDias(ven,r){const n=Math.max(0,Math.round(+r.fDias||0));
+  if(r.fTipo==="corridos"){let d=addD(ven,n);while(!diaUtil(d))d=addD(d,1);return diffD(ven,d)}
+  let d=ven;while(!diaUtil(d))d=addD(d,1);let k=0;while(k<n){d=addD(d,1);if(diaUtil(d))k++}return diffD(ven,d)}
+function calcDesagio(tits,dataOp,r){const tx=(+r.taxa||0)/100;
+  const L=tits.map(t=>{const pz=diffD(dataOp,t.ven),fl=floatDias(t.ven,r);return {...t,pz,fl,juros:Math.round(t.valor*tx*(pz+fl)/30*100)/100}});
+  const face=L.reduce((s,t)=>s+t.valor,0),juros=L.reduce((s,t)=>s+t.juros,0);
+  const cob=Math.round(((+r.fixas||0)+(+r.porTit||0)*L.length)*100)/100,aj=Math.round((+r.ajuste||0)*100)/100;
+  const des=Math.round((juros+cob)*100)/100,liq=Math.round((face-des-aj)*100)/100;
+  const med=face?L.reduce((s,t)=>s+t.valor*(t.pz+t.fl),0)/face:0;
+  const efet=face>des&&med>0?Math.pow(face/(face-des),30/med)-1:0;
+  return {L,face,juros,cob,aj,des,liq,med,efet,simples:face&&med?des/(face*med/30):0}}
+const venCessao=(n,data)=>(data&&data<"2026-11-01"&&n.ven0)?n.ven0:n.ven;
+const pct4=(v,d=4)=>(v*100).toFixed(d).replace(".",",")+"%";
+function renderCalc(){
+  if(!S.base.length)return emptyBase();
+  const R={...REGRAS0,...(S.regras||{})};
+  const C=S.calc||(S.calc={fundo:"ACREDITAR",origem:"cessao",cessao:"",data:hoje(),alvo:2});
+  const todas=cessoes();
+  const fundos=[...new Set([...Object.keys(R),...todas.map(c=>c.fundo)])].sort();
+  const ces=todas.filter(c=>c.fundo===C.fundo);
+  if(C.origem==="cessao"&&!ces.some(c=>String(c.cessao)===String(C.cessao)))C.cessao=ces.length?String(ces[ces.length-1].cessao):"";
+  const ce=C.origem==="cessao"?ces.find(c=>String(c.cessao)===String(C.cessao)):null;
+  const chave=C.fundo+"|"+(C.origem==="cessao"?C.cessao:"sel");
+  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:0};if(ce&&ce.data)C.data=ce.data}
+  const r=C.r;
+  let tits=[];
+  if(ce){for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida"||m.fundo!==C.fundo||String(m.cessao||"")!==String(C.cessao))continue;const n=S.byId.get(id);if(!n)continue;
+      tits.push({id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:venCessao(n,C.data),valor:faceV(n)})}}
+  else if(C.origem==="sel"){tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}))}
+  tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome)||(+a.nf)-(+b.nf));
+  const X=tits.length&&C.data?calcDesagio(tits,C.data,r):null;
+  const liqT=ce&&ce.liquido?Math.round(((+ce.liquido)+(+ce.subst||0))*100)/100:null;
+  const dif=X&&liqT!=null?Math.round((X.liq-liqT)*100)/100:null;
+  const inp=(k,v,attrs)=>`<input data-cr="${k}" value="${esc(v)}" ${attrs||""} style="width:110px">`;
+  let h=`<div class="panel" style="margin-bottom:16px"><h2>Calculadora de deságio</h2>
+    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Calcula título por título como o fundo: <b>valor × taxa × (prazo + float) ÷ 30 + tarifas</b>. Escolha uma cessão para conferir com o termo, ou selecione notas na aba Notas para simular uma operação nova.</p>
+    <div class="row" style="gap:12px;align-items:flex-end">
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Fundo<select data-c="fundo">${fundos.map(f=>`<option ${f===C.fundo?"selected":""}>${esc(f)}</option>`).join("")}</select></label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Calcular sobre<select data-c="origem"><option value="cessao" ${C.origem==="cessao"?"selected":""}>Uma cessão (conferir termo)</option><option value="sel" ${C.origem==="sel"?"selected":""}>Notas selecionadas (${S.sel.size})</option></select></label>
+      ${C.origem==="cessao"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Cessão<select data-c="cessao">${ces.length?ces.map(c=>`<option value="${esc(c.cessao)}" ${String(c.cessao)===String(C.cessao)?"selected":""}>${esc(c.cessao)}${c.data?" · "+dBR(c.data):""}</option>`).join(""):`<option value="">Nenhuma cessão deste fundo</option>`}</select></label>`:""}
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Data da operação<input type="date" data-c="data" value="${esc(C.data)}"></label>
+    </div>
+    <div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Taxa (% a.m.)${inp("taxa",r.taxa,'inputmode="decimal"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Float<select data-cr="fTipo"><option value="uteis" ${r.fTipo==="uteis"?"selected":""}>dias úteis após o vencimento</option><option value="corridos" ${r.fTipo==="corridos"?"selected":""}>dias corridos (rola p/ dia útil)</option></select></label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Dias de float${inp("fDias",r.fDias,'inputmode="numeric" style="width:70px"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Tarifas fixas (R$)${inp("fixas",r.fixas,'inputmode="decimal"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Tarifa por título (R$)${inp("porTit",r.porTit,'inputmode="decimal"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Ajuste / regresso (R$)${inp("ajuste",r.ajuste||0,'inputmode="decimal"')}</label>
+    </div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <span class="muted" style="font-size:12px">Achar a taxa para efetiva de</span><input data-c="alvo" value="${esc(C.alvo)}" inputmode="decimal" style="width:70px"><span class="muted" style="font-size:12px">% a.m.</span><button class="btn sm" id="cx-alvo" ${X?"":"disabled"}>Achar taxa</button>
+      <button class="btn sm" id="cx-reset">Voltar para a regra do fundo</button>
+      ${S.canWrite?`<button class="btn sm pri" id="cx-save">Salvar como regra do ${esc(C.fundo)}</button>`:""}
+      ${X?`<button class="btn sm" id="cx-xls">Baixar Excel</button>`:""}
+    </div>
+    ${r.obs?`<p class="muted" style="font-size:12px;margin:10px 0 0">${esc(r.obs)}</p>`:""}
+  </div>`;
+  if(!X){h+=`<div class="panel empty"><p>${C.origem==="sel"?"Selecione notas na aba Notas para simular.":"Escolha uma cessão com notas marcadas."}</p></div>`}
+  else{
+    const difTxt=dif==null?"":Math.abs(dif)<0.05?`<span class="tag ok">bate com o termo</span>`:`<span class="tag ${dif>0?"bad":""}">${dif>0?"fundo pagou ":"fundo pagou a mais "}${money(Math.abs(dif))}${dif>0?" a menos":""}</span>`;
+    h+=`<div class="kpis">
+      <div class="kpi"><span class="eyebrow">Valor das notas</span><span class="v">${money(X.face)}</span><span class="s">${X.L.length} títulos · prazo médio c/ float ${X.med.toFixed(2).replace(".",",")} dias</span></div>
+      <div class="kpi"><span class="eyebrow">Deságio calculado</span><span class="v">${money(X.des)}</span><span class="s">juros ${money(X.juros)} + tarifas ${money(X.cob)}</span></div>
+      <div class="kpi"><span class="eyebrow">Líquido calculado</span><span class="v">${money(X.liq)}</span><span class="s">${X.aj?`com ajuste de ${money(X.aj)}`:"valor − deságio"}</span></div>
+      ${liqT!=null?`<div class="kpi" style="--k:${Math.abs(dif)<0.05?"var(--st-livre)":"var(--st-bloqueada)"}"><span class="eyebrow">Líquido no termo</span><span class="v">${money(liqT)}</span><span class="s">diferença ${money(dif)} ${difTxt}</span></div>`:""}
+      <div class="kpi"><span class="eyebrow">Taxa efetiva</span><span class="v">${pct4(X.efet)} a.m.</span><span class="s">taxa simples equivalente ${pct4(X.simples)} a.m.</span></div>
+    </div>
+    <div class="panel"><div class="tbl-wrap"><table><thead><tr><th>NF</th><th>Parc.</th><th>Sacado</th><th>Vencimento</th><th class="r">Prazo</th><th class="r">D+</th><th class="r">Valor</th><th class="r">Deságio</th><th class="r">Líquido</th></tr></thead><tbody>
+    ${X.L.map(t=>`<tr><td class="num">${esc(t.nf)}</td><td class="num">${esc(t.par||"-")}</td><td><div class="nome">${esc(t.nome)}</div></td><td class="num">${dBR(t.ven)}</td><td class="r num">${t.pz}</td><td class="r num">${t.fl}</td><td class="r num">${money(t.valor)}</td><td class="r num">${money(t.juros)}</td><td class="r num">${money(t.valor-t.juros)}</td></tr>`).join("")}
+    <tr><td colspan="6"><b>Tarifas</b> <span class="muted" style="font-size:12px">${money(+r.fixas||0)} fixas + ${money(+r.porTit||0)} × ${X.L.length} títulos</span></td><td></td><td class="r num"><b>${money(X.cob)}</b></td><td></td></tr>
+    <tr><td colspan="6"><b>Total</b></td><td class="r num"><b>${money(X.face)}</b></td><td class="r num"><b>${money(X.des)}</b></td><td class="r num"><b>${money(X.face-X.des)}</b></td></tr>
+    </tbody></table></div></div>`}
+  $("#main").innerHTML=h;
+  const box=$("#main");
+  box.onchange=e=>{const c=e.target.closest("[data-c]"),cr=e.target.closest("[data-cr]");
+    const num=v=>{const x=parseFloat(String(v).replace(/\./g,"").replace(",","."));return isNaN(x)?0:x};
+    const numD=v=>{const s=String(v).trim();return s.includes(",")?num(s):(parseFloat(s)||0)};
+    if(c){const k=c.dataset.c;C[k]=k==="alvo"?numD(c.value):c.value;if(k==="fundo"||k==="origem")C.cessao="";render();return}
+    if(cr){const k=cr.dataset.cr;r[k]=k==="fTipo"?cr.value:numD(cr.value);render()}};
+  const a=$("#cx-alvo");if(a)a.onclick=()=>{const alvo=(+C.alvo||0)/100;let lo=0,hi=10;for(let i=0;i<80;i++){const m=(lo+hi)/2;const y=calcDesagio(tits,C.data,{...r,taxa:m}).efet;if(y<alvo)lo=m;else hi=m}r.taxa=Math.round((lo+hi)/2*10000)/10000;render()};
+  const rs=$("#cx-reset");if(rs)rs.onclick=()=>{C._k=null;render()};
+  const sv=$("#cx-save");if(sv)sv.onclick=async()=>{const v={taxa:+r.taxa||0,fTipo:r.fTipo,fDias:+r.fDias||0,fixas:+r.fixas||0,porTit:+r.porTit||0,obs:r.obs||""};
+    try{await S.db.doc("config/regrasfundos").update({m:{[C.fundo]:v}})}catch(er){try{await S.db.doc("config/regrasfundos").set({m:{...(S.regras||{}),[C.fundo]:v}})}catch(e2){return toast(dbErr(e2))}}
+    toast("Regra do "+C.fundo+" salva")};
+  const xl=$("#cx-xls");if(xl)xl.onclick=()=>{if(!window.XLSX)return toast("Recarregue a página e tente de novo.");
+    const rows=[["Fundo",C.fundo,"Cessão",C.origem==="cessao"?C.cessao:"simulação","Data",dBR(C.data)],["Taxa % a.m.",+r.taxa,"Float",`${r.fDias} ${r.fTipo==="uteis"?"dias úteis":"dias corridos"}`,"Tarifas",X.cob],[],["NF","Parcela","Sacado","Vencimento","Prazo","D+","Valor","Deságio","Líquido"]];
+    X.L.forEach(t=>rows.push([+t.nf,t.par||"",t.nome,dBR(t.ven),t.pz,t.fl,t.valor,t.juros,Math.round((t.valor-t.juros)*100)/100]));
+    rows.push(["Tarifas","","","","","","",X.cob,""],["Total","","","","","",Math.round(X.face*100)/100,X.des,Math.round((X.face-X.des)*100)/100]);
+    if(X.aj)rows.push(["Ajuste / regresso","","","","","","",X.aj,""]);rows.push(["Líquido calculado","","","","","","","",X.liq]);
+    if(liqT!=null)rows.push(["Líquido no termo","","","","","","","",liqT],["Diferença","","","","","","","",dif]);
+    rows.push(["Taxa efetiva a.m.",Math.round(X.efet*1e6)/1e4],["Taxa simples equivalente a.m.",Math.round(X.simples*1e6)/1e4]);
+    const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:9},{wch:8},{wch:40},{wch:11},{wch:7},{wch:5},{wch:14},{wch:12},{wch:14}];XLSX.utils.book_append_sheet(wb,ws,"Calculo");
+    XLSX.writeFile(wb,`Calculo desagio ${slug(C.fundo)} ${slug(C.origem==="cessao"?C.cessao:"simulacao")}.xlsx`)};
+}
+
 let rq=0;function render(){cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{
   refilter();
   renderBaseChip();renderScope();{const t=$("#tabs button[data-tab=\""+S.tab+"\"] span");if(t&&$("#pgtitle"))$("#pgtitle").textContent=t.textContent}
   if(!S.db&&S.loaded){$("#main").innerHTML=`<div class="panel empty"><h2>Sem acesso aos dados</h2><p>Entre com seu e-mail e senha para ver e editar as notas.</p></div>`;return}
   if(!S.loaded){return}
-  ({painel:renderPainel,pendencias:renderPend,notas:renderNotas,clientes:renderClientes,agenda:renderAgenda,bloqueios:renderBloqueios,importar:renderImportar})[S.tab]();
+  ({painel:renderPainel,pendencias:renderPend,notas:renderNotas,clientes:renderClientes,agenda:renderAgenda,bloqueios:renderBloqueios,importar:renderImportar,calc:renderCalc})[S.tab]();
   if(S.tab!=="notas")renderBulk();
 })}
 
@@ -1490,7 +1597,7 @@ async function loadChunks(meta){
 }
 
 async function boot(){
-  const h=(location.hash||"").slice(1);if(["painel","pendencias","notas","clientes","agenda","bloqueios","importar"].includes(h))S.tab=h;
+  const h=(location.hash||"").slice(1);if(["painel","pendencias","notas","clientes","agenda","bloqueios","importar","calc"].includes(h))S.tab=h;
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===S.tab));
   renderBaseChip();
   const user=await window.AUTH_READY;
@@ -1510,6 +1617,7 @@ async function boot(){
   db.doc("config/vencnovo").onSnapshot(s=>{S.vnovo=(s.exists&&s.data().m)||{};applyBaixas();render()},onErr);
   db.doc("config/faturado").onSnapshot(s=>{S.fat=s.exists?s.data():null;render()},onErr);
   db.doc("config/cessoes").onSnapshot(s=>{S.cessoes=(s.exists&&s.data().m)||{};render()},onErr);
+  db.doc("config/regrasfundos").onSnapshot(s=>{S.regras=(s.exists&&s.data().m)||{};if(S.tab==="calc"){if(S.calc)S.calc._k=null;render()}},onErr);
   db.doc("config/docvalidade").onSnapshot(s=>{S.docval=(s.exists&&s.data().m)||{};if(S.tab==="pendencias"||S.tab==="clientes")render()},onErr);
   carregarDix();
   db.doc("config/fundos").onSnapshot(s=>{S.fundos=(s.exists&&s.data().lista)||[];datalists()},onErr);
