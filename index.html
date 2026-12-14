@@ -434,7 +434,7 @@ function cessoes(){
   const g={};
   for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida")continue;const n=S.byId.get(id);
     const key=m.fundo+"|"+(m.cessao||"");const o=g[key]||(g[key]={key,fundo:m.fundo,cessao:m.cessao||"",bruto:0,n:0,fv:0});const fv=(typeof m.vcess==="number"?m.vcess:(n?n.valor:0));o.bruto+=fv;o.n++;if(n)o.fv+=fv*Date.parse(n.ven)}
-  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.ajuste=+v.ajuste||0;o.ajusteObs=v.ajusteObs||"";o.data=v.data||""}});
+  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.ajuste=+v.ajuste||0;o.ajusteObs=v.ajusteObs||"";o.taxa=v.taxa!=null&&v.taxa!==""?+v.taxa:null;o.data=v.data||""}});
   Object.values(g).forEach(o=>{if(!o.data){const x=/^(20\d{2})(\d{2})(\d{2})/.exec(o.cessao);if(x&&+x[2]>=1&&+x[2]<=12&&+x[3]>=1&&+x[3]<=31){o.data=`${x[1]}-${x[2]}-${x[3]}`;o.dataPeloNum=true}}});
   return Object.values(g).sort((a,b)=>(a.data||"9999").localeCompare(b.data||"9999")||a.fundo.localeCompare(b.fundo)||String(a.cessao).localeCompare(String(b.cessao)));
 }
@@ -1468,7 +1468,7 @@ async function renderHistBackup(){
 
 /* ---------- calculadora de deságio ---------- */
 const FERIADOS=new Set(["2026-01-01","2026-02-16","2026-02-17","2026-04-03","2026-04-21","2026-05-01","2026-06-04","2026-09-07","2026-10-12","2026-11-02","2026-11-15","2026-11-20","2026-12-25","2027-01-01","2027-02-08","2027-02-09","2027-03-26","2027-04-21","2027-05-01","2027-05-27","2027-09-07","2027-10-12","2027-11-02","2027-11-15","2027-11-20","2027-12-25","2028-01-01","2028-02-28","2028-02-29","2028-04-14","2028-04-21","2028-05-01","2028-06-15","2028-09-07","2028-10-12","2028-11-02","2028-11-15","2028-11-20","2028-12-25"]);
-const REGRAS0={ACREDITAR:{taxa:2.00,metodo:"vp",fTipo:"uteis",fDias:3,fixas:613.75,porTit:9.5,obs:"Taxa de 2% a.m. em juros compostos por dentro: líquido de cada título = valor ÷ 1,02^(dias ÷ 30), com 3 dias úteis de float. Sobram de R$ 300 a R$ 2.000 por cessão que devem ser as tarifas (TAC, assinatura, consultas, TED, R$ 9,50 por título); confirmar com um borderô."},
+const REGRAS0={ACREDITAR:{taxa:1.89,metodo:"simples",fTipo:"uteis",fDias:3,fixas:613.75,porTit:9.5,obs:"Juros simples: valor × taxa × (dias + float) ÷ 30. Float de 3 dias úteis (vencimento em fim de semana ou feriado passa para o dia útil seguinte). Tarifas R$ 613,75 por operação + R$ 9,50 por título, somadas no deságio do borderô. A taxa (fator, com 4 casas) muda a cada operação para dar ~2% a.m. efetiva: salve a taxa de cada cessão. Conferido no borderô 59663 (fator 1,8900) no centavo."},
   ATHENA:{taxa:1.90,metodo:"composto30",fTipo:"corridos",fDias:2,fixas:323.92,porTit:2,obs:"Juros compostos sobre o valor de face acima de 30 dias: valor × ((1 + taxa)^(dias ÷ 30) − 1). Conferido no borderô 6375 (1,90%, 92 dias, deságio R$ 63.631,10). Float D+2: vencimento em fim de semana ou feriado passa para o dia útil seguinte, soma 2 dias e cai de novo no dia útil. Tarifas: TAC 292 + assinatura digital 27,02 (varia) + registro 4,90 + cobrança R$ 2 por título. Pendências antigas descontadas entram em Ajuste."},
   MULTIAGRO:{taxa:2.00,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:"Confirmar float e tarifas com o fundo."},
   SOMMA:{taxa:2.10,fTipo:"uteis",fDias:0,fixas:500,porTit:0,obs:"Tarifa de R$ 500 no termo. Confirmar float com o fundo."}};
@@ -1513,7 +1513,7 @@ function renderCalc(){
   if(C.origem==="cessao"&&!ces.some(c=>String(c.cessao)===String(C.cessao)))C.cessao=ces.length?String(ces[ces.length-1].cessao):"";
   const ce=C.origem==="cessao"?ces.find(c=>String(c.cessao)===String(C.cessao)):null;
   const chave=C.fundo+"|"+(C.origem==="cessao"?C.cessao:"sel");
-  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,metodo:"simples",fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:ce?(+ce.ajuste||0):0};C.ajObs=ce?(ce.ajusteObs||""):"";if(ce&&ce.data)C.data=ce.data}
+  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,metodo:"simples",fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:ce?(+ce.ajuste||0):0};if(ce&&ce.taxa!=null)C.r.taxa=ce.taxa;C.ajObs=ce?(ce.ajusteObs||""):"";if(ce&&ce.data)C.data=ce.data}
   const r=C.r;
   let tits=[];
   if(ce){for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida"||m.fundo!==C.fundo||String(m.cessao||"")!==String(C.cessao))continue;const n=S.byId.get(id);if(!n)continue;
@@ -1535,7 +1535,7 @@ function renderCalc(){
     </div>
     ${C.origem==="colar"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted);margin-top:10px">Cole as notas, uma por linha: NF, sacado, vencimento e valor (pode copiar do Excel)<textarea data-c="txt" rows="6" style="width:100%;font-family:inherit" placeholder="28138	AGROGENE	28/02/2027	166.901,91">${esc(C.txt||"")}</textarea></label>`:""}
     <div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">
-      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Taxa (% a.m.)${inp("taxa",r.taxa,'inputmode="decimal"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">${ce?"Taxa da operação (% a.m.)":"Taxa (% a.m.)"}${inp("taxa",r.taxa,'inputmode="decimal"')}${ce?`<span style="font-size:11px">${ce.taxa!=null?(Math.abs(ce.taxa-(+r.taxa||0))<1e-9?"✓ salva na cessão":"salvando…"):"taxa da regra do fundo"}</span>`:""}</label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Juros<select data-cr="metodo"><option value="simples" ${(r.metodo||"simples")==="simples"?"selected":""}>simples</option><option value="composto30" ${r.metodo==="composto30"?"selected":""}>composto acima de 30 dias</option><option value="composto" ${r.metodo==="composto"?"selected":""}>composto sempre</option><option value="vp" ${r.metodo==="vp"?"selected":""}>composto por dentro (valor presente)</option></select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Float<select data-cr="fTipo"><option value="uteis" ${r.fTipo==="uteis"?"selected":""}>dias úteis após o vencimento</option><option value="corridos" ${r.fTipo==="corridos"?"selected":""}>dias corridos (rola p/ dia útil)</option></select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Dias de float${inp("fDias",r.fDias,'inputmode="numeric" style="width:70px"')}</label>
@@ -1581,9 +1581,15 @@ function renderCalc(){
       try{await S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),...v}}})}
       catch(er){try{await S.db.doc("config/cessoes").set({m:{...S.cessoes,[key]:{...(S.cessoes[key]||{}),fundo,cessao:rest.join("|"),...v}}})}catch(e2){toast(dbErr(e2));return}}
       toast("Ajuste salvo na cessão "+ce.cessao)};
+    const salvaTx=async()=>{if(!ce||!S.canWrite)return;const key=ce.key,[fundo,...rest]=key.split("|"),v={taxa:Math.round((+r.taxa||0)*10000)/10000};
+      try{await S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),...v}}})}
+      catch(er){try{await S.db.doc("config/cessoes").set({m:{...S.cessoes,[key]:{...(S.cessoes[key]||{}),fundo,cessao:rest.join("|"),...v}}})}catch(e2){toast(dbErr(e2));return}}
+      toast("Taxa salva na cessão "+ce.cessao)};
     if(c){const k=c.dataset.c;C[k]=k==="alvo"?numD(c.value):c.value;if(k==="fundo"||k==="origem")C.cessao="";if(k==="ajObs")salvaAj();render();return}
-    if(cr){const k=cr.dataset.cr;r[k]=(k==="fTipo"||k==="metodo")?cr.value:numD(cr.value);if(k==="ajuste")salvaAj();render()}};
-  const a=$("#cx-alvo");if(a)a.onclick=()=>{const alvo=(+C.alvo||0)/100;let lo=0,hi=10;for(let i=0;i<80;i++){const m=(lo+hi)/2;const y=calcDesagio(tits,C.data,{...r,taxa:m}).efet;if(y<alvo)lo=m;else hi=m}r.taxa=Math.round((lo+hi)/2*10000)/10000;render()};
+    if(cr){const k=cr.dataset.cr;r[k]=(k==="fTipo"||k==="metodo")?cr.value:numD(cr.value);if(k==="ajuste")salvaAj();if(k==="taxa")salvaTx();render()}};
+  const salvaTxAlvo=async()=>{if(!ce||!S.canWrite)return;const key=ce.key,[fundo,...rest]=key.split("|");
+    try{await S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),taxa:r.taxa}}})}catch(er){toast(dbErr(er))}};
+  const a=$("#cx-alvo");if(a)a.onclick=()=>{const alvo=(+C.alvo||0)/100;let lo=0,hi=10;for(let i=0;i<80;i++){const m=(lo+hi)/2;const y=calcDesagio(tits,C.data,{...r,taxa:m}).efet;if(y<alvo)lo=m;else hi=m}r.taxa=Math.round((lo+hi)/2*10000)/10000;salvaTxAlvo();render()};
   const rs=$("#cx-reset");if(rs)rs.onclick=()=>{C._k=null;render()};
   const sv=$("#cx-save");if(sv)sv.onclick=async()=>{const v={taxa:+r.taxa||0,metodo:r.metodo||"simples",fTipo:r.fTipo,fDias:+r.fDias||0,fixas:+r.fixas||0,porTit:+r.porTit||0,obs:r.obs||""};
     try{await S.db.doc("config/regrasfundos").update({m:{[C.fundo]:v}})}catch(er){try{await S.db.doc("config/regrasfundos").set({m:{...(S.regras||{}),[C.fundo]:v}})}catch(e2){return toast(dbErr(e2))}}
