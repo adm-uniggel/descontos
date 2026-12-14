@@ -1469,7 +1469,7 @@ async function renderHistBackup(){
 /* ---------- calculadora de deságio ---------- */
 const FERIADOS=new Set(["2026-01-01","2026-02-16","2026-02-17","2026-04-03","2026-04-21","2026-05-01","2026-06-04","2026-09-07","2026-10-12","2026-11-02","2026-11-15","2026-11-20","2026-12-25","2027-01-01","2027-02-08","2027-02-09","2027-03-26","2027-04-21","2027-05-01","2027-05-27","2027-09-07","2027-10-12","2027-11-02","2027-11-15","2027-11-20","2027-12-25","2028-01-01","2028-02-28","2028-02-29","2028-04-14","2028-04-21","2028-05-01","2028-06-15","2028-09-07","2028-10-12","2028-11-02","2028-11-15","2028-11-20","2028-12-25"]);
 const REGRAS0={ACREDITAR:{taxa:1.86,fTipo:"uteis",fDias:3,fixas:613.75,porTit:9.5,obs:"Taxa muda por operação (1,84% a 1,89%) para fechar ~2% a.m. efetiva. Cobranças: tarifas 400 + assinatura 59,99 + consultas 38,77 e 14,99 + recadastramento 50 + TED 50 + R$ 9,50 por título. Float: 3 dias úteis depois do vencimento."},
-  ATHENA:{taxa:1.80,fTipo:"corridos",fDias:2,fixas:0,porTit:0,obs:"Taxa de partida 1,80%. Float D+2; se cair no fim de semana ou feriado vai para o próximo dia útil. Tarifas de assinatura variam por operação."},
+  ATHENA:{taxa:1.90,metodo:"composto30",fTipo:"corridos",fDias:2,fixas:323.92,porTit:2,obs:"Juros compostos sobre o valor de face acima de 30 dias: valor × ((1 + taxa)^(dias ÷ 30) − 1). Conferido no borderô 6375 (1,90%, 92 dias, deságio R$ 63.631,10). Taxa era 1,80% no início. Float D+2: vencimento em fim de semana ou feriado passa para o dia útil seguinte, soma 2 dias e cai de novo no dia útil. Tarifas: TAC 292 + assinatura digital 27,02 (varia) + registro 4,90 + cobrança R$ 2 por título. Pendências antigas descontadas entram em Ajuste."},
   MULTIAGRO:{taxa:2.00,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:"Confirmar float e tarifas com o fundo."},
   SOMMA:{taxa:2.10,fTipo:"uteis",fDias:0,fixas:500,porTit:0,obs:"Tarifa de R$ 500 no termo. Confirmar float com o fundo."}};
 const isoD=d=>d.toISOString().slice(0,10);
@@ -1477,10 +1477,12 @@ const addD=(s,k)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+
 const diaUtil=s=>{const w=new Date(s+"T12:00:00Z").getUTCDay();return w!==0&&w!==6&&!FERIADOS.has(s)};
 const diffD=(a,b)=>Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/864e5);
 function floatDias(ven,r){const n=Math.max(0,Math.round(+r.fDias||0));
-  if(r.fTipo==="corridos"){let d=addD(ven,n);while(!diaUtil(d))d=addD(d,1);return diffD(ven,d)}
+  if(r.fTipo==="corridos"){let d=ven;while(!diaUtil(d))d=addD(d,1);d=addD(d,n);while(!diaUtil(d))d=addD(d,1);return diffD(ven,d)}
   let d=ven;while(!diaUtil(d))d=addD(d,1);let k=0;while(k<n){d=addD(d,1);if(diaUtil(d))k++}return diffD(ven,d)}
 function calcDesagio(tits,dataOp,r){const tx=(+r.taxa||0)/100;
-  const L=tits.map(t=>{const pz=diffD(dataOp,t.ven),fl=floatDias(t.ven,r);return {...t,pz,fl,juros:Math.round(t.valor*tx*(pz+fl)/30*100)/100}});
+  const met=r.metodo||"simples";
+  const fator=n=>met==="composto"||(met==="composto30"&&n>30)?Math.pow(1+tx,n/30)-1:tx*n/30;
+  const L=tits.map(t=>{const pz=diffD(dataOp,t.ven),fl=floatDias(t.ven,r);return {...t,pz,fl,juros:Math.round(t.valor*fator(pz+fl)*100)/100}});
   const face=L.reduce((s,t)=>s+t.valor,0),juros=L.reduce((s,t)=>s+t.juros,0);
   const cob=Math.round(((+r.fixas||0)+(+r.porTit||0)*L.length)*100)/100,aj=Math.round((+r.ajuste||0)*100)/100;
   const des=Math.round((juros+cob)*100)/100,liq=Math.round((face-des-aj)*100)/100;
@@ -1488,6 +1490,18 @@ function calcDesagio(tits,dataOp,r){const tx=(+r.taxa||0)/100;
   const efet=face>des&&med>0?Math.pow(face/(face-des),30/med)-1:0;
   return {L,face,juros,cob,aj,des,liq,med,efet,simples:face&&med?des/(face*med/30):0}}
 const venCessao=(n,data)=>(data&&data<"2026-11-01"&&n.ven0)?n.ven0:n.ven;
+function lerNotasColadas(txt){const out=[];
+  for(const linha of String(txt).split(/\r?\n/)){const l=linha.trim();if(!l)continue;
+    let tk=l.split(/\t|;|\s{2,}/).map(x=>x.trim()).filter(Boolean);if(tk.length<3)tk=l.split(/\s+/).filter(Boolean);let ven="",valor=0,nf="",nome="";
+    for(const x of tk){let m;
+      if(!ven&&(m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))){const a=m[3].length===2?"20"+m[3]:m[3];ven=`${a}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;continue}
+      if(!ven&&/^\d{4}-\d{2}-\d{2}$/.test(x)){ven=x;continue}
+      const t=x.replace(/^R\$\s*/,"");
+      if(/^-?[\d.]+,\d{1,2}$/.test(t)||/^-?\d+\.\d{1,2}$/.test(t)){const v=t.includes(",")?parseFloat(t.replace(/\./g,"").replace(",",".")):parseFloat(t);if(v>valor)valor=v;continue}
+      if(!nf&&/^\d{1,9}(\/\d{1,3})?$/.test(x)){nf=x.replace(/^0+/,"");continue}
+      if(/[A-Za-zÀ-ú]/.test(x)&&x.length>nome.length)nome=x}
+    if(ven&&valor>0){const [n,par]=nf.split("/");out.push({id:"c"+out.length,nf:n||"",par:par||"",nome:nome||"-",ven,valor})}}
+  return out}
 const pct4=(v,d=4)=>(v*100).toFixed(d).replace(".",",")+"%";
 function renderCalc(){
   if(!S.base.length)return emptyBase();
@@ -1499,27 +1513,30 @@ function renderCalc(){
   if(C.origem==="cessao"&&!ces.some(c=>String(c.cessao)===String(C.cessao)))C.cessao=ces.length?String(ces[ces.length-1].cessao):"";
   const ce=C.origem==="cessao"?ces.find(c=>String(c.cessao)===String(C.cessao)):null;
   const chave=C.fundo+"|"+(C.origem==="cessao"?C.cessao:"sel");
-  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:0};if(ce&&ce.data)C.data=ce.data}
+  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,metodo:"simples",fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:0};if(ce&&ce.data)C.data=ce.data}
   const r=C.r;
   let tits=[];
   if(ce){for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida"||m.fundo!==C.fundo||String(m.cessao||"")!==String(C.cessao))continue;const n=S.byId.get(id);if(!n)continue;
       tits.push({id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:venCessao(n,C.data),valor:faceV(n)})}}
   else if(C.origem==="sel"){tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}))}
+  else if(C.origem==="colar"){tits=lerNotasColadas(C.txt||"")}
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome)||(+a.nf)-(+b.nf));
   const X=tits.length&&C.data?calcDesagio(tits,C.data,r):null;
   const liqT=ce&&ce.liquido?Math.round(((+ce.liquido)+(+ce.subst||0))*100)/100:null;
   const dif=X&&liqT!=null?Math.round((X.liq-liqT)*100)/100:null;
   const inp=(k,v,attrs)=>`<input data-cr="${k}" value="${esc(v)}" ${attrs||""} style="width:110px">`;
   let h=`<div class="panel" style="margin-bottom:16px"><h2>Calculadora de deságio</h2>
-    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Calcula título por título como o fundo: <b>valor × taxa × (prazo + float) ÷ 30 + tarifas</b>. Escolha uma cessão para conferir com o termo, ou selecione notas na aba Notas para simular uma operação nova.</p>
+    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Calcula título por título como o fundo. <b>Simples:</b> valor × taxa × dias ÷ 30. <b>Composto:</b> valor × ((1 + taxa)^(dias ÷ 30) − 1). Dias = prazo até o vencimento + float. Depois somam-se as tarifas. Escolha uma cessão para conferir com o termo, ou selecione notas na aba Notas para simular uma operação nova.</p>
     <div class="row" style="gap:12px;align-items:flex-end">
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Fundo<select data-c="fundo">${fundos.map(f=>`<option ${f===C.fundo?"selected":""}>${esc(f)}</option>`).join("")}</select></label>
-      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Calcular sobre<select data-c="origem"><option value="cessao" ${C.origem==="cessao"?"selected":""}>Uma cessão (conferir termo)</option><option value="sel" ${C.origem==="sel"?"selected":""}>Notas selecionadas (${S.sel.size})</option></select></label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Calcular sobre<select data-c="origem"><option value="cessao" ${C.origem==="cessao"?"selected":""}>Uma cessão (conferir termo)</option><option value="sel" ${C.origem==="sel"?"selected":""}>Notas selecionadas (${S.sel.size})</option><option value="colar" ${C.origem==="colar"?"selected":""}>Colar notas (simular antecipação)</option></select></label>
       ${C.origem==="cessao"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Cessão<select data-c="cessao">${ces.length?ces.map(c=>`<option value="${esc(c.cessao)}" ${String(c.cessao)===String(C.cessao)?"selected":""}>${esc(c.cessao)}${c.data?" · "+dBR(c.data):""}</option>`).join(""):`<option value="">Nenhuma cessão deste fundo</option>`}</select></label>`:""}
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Data da operação<input type="date" data-c="data" value="${esc(C.data)}"></label>
     </div>
+    ${C.origem==="colar"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted);margin-top:10px">Cole as notas, uma por linha: NF, sacado, vencimento e valor (pode copiar do Excel)<textarea data-c="txt" rows="6" style="width:100%;font-family:inherit" placeholder="28138	AGROGENE	28/02/2027	166.901,91">${esc(C.txt||"")}</textarea></label>`:""}
     <div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Taxa (% a.m.)${inp("taxa",r.taxa,'inputmode="decimal"')}</label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Juros<select data-cr="metodo"><option value="simples" ${(r.metodo||"simples")==="simples"?"selected":""}>simples</option><option value="composto30" ${r.metodo==="composto30"?"selected":""}>composto acima de 30 dias</option><option value="composto" ${r.metodo==="composto"?"selected":""}>composto sempre</option></select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Float<select data-cr="fTipo"><option value="uteis" ${r.fTipo==="uteis"?"selected":""}>dias úteis após o vencimento</option><option value="corridos" ${r.fTipo==="corridos"?"selected":""}>dias corridos (rola p/ dia útil)</option></select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Dias de float${inp("fDias",r.fDias,'inputmode="numeric" style="width:70px"')}</label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Tarifas fixas (R$)${inp("fixas",r.fixas,'inputmode="decimal"')}</label>
@@ -1534,13 +1551,17 @@ function renderCalc(){
     </div>
     ${r.obs?`<p class="muted" style="font-size:12px;margin:10px 0 0">${esc(r.obs)}</p>`:""}
   </div>`;
-  if(!X){h+=`<div class="panel empty"><p>${C.origem==="sel"?"Selecione notas na aba Notas para simular.":"Escolha uma cessão com notas marcadas."}</p></div>`}
+  if(!X){h+=`<div class="panel empty"><p>${C.origem==="sel"?"Selecione notas na aba Notas para simular.":C.origem==="colar"?"Cole as notas acima (cada linha com vencimento e valor) e clique fora da caixa.":"Escolha uma cessão com notas marcadas."}</p></div>`}
   else{
+    let txPrat=null;if(liqT!=null){let lo=0,hi=20;for(let i=0;i<70;i++){const m=(lo+hi)/2;if(calcDesagio(tits,C.data,{...r,taxa:m}).liq>liqT)lo=m;else hi=m}txPrat=(lo+hi)/2}
+    const metTxt={simples:"juros simples",composto30:"composto acima de 30 dias",composto:"juros compostos"}[r.metodo||"simples"];
     const difTxt=dif==null?"":Math.abs(dif)<0.05?`<span class="tag ok">bate com o termo</span>`:`<span class="tag ${dif>0?"bad":""}">${dif>0?"fundo pagou ":"fundo pagou a mais "}${money(Math.abs(dif))}${dif>0?" a menos":""}</span>`;
     h+=`<div class="kpis">
+      <div class="kpi"><span class="eyebrow">Taxa usada no cálculo</span><span class="v">${(+r.taxa||0).toFixed(2).replace(".",",")}% a.m.</span><span class="s">${metTxt} · float ${r.fDias} ${r.fTipo==="uteis"?"dias úteis":"dias corridos"}</span></div>
+      ${txPrat!=null?`<div class="kpi" style="--k:${Math.abs(txPrat-(+r.taxa||0))<0.005?"var(--st-livre)":"var(--st-bloqueada)"}"><span class="eyebrow">Taxa praticada no termo</span><span class="v">${txPrat.toFixed(4).replace(".",",")}% a.m.</span><span class="s">a taxa que fecha o líquido do termo, com as mesmas regras</span></div>`:""}
       <div class="kpi"><span class="eyebrow">Valor das notas</span><span class="v">${money(X.face)}</span><span class="s">${X.L.length} títulos · prazo médio c/ float ${X.med.toFixed(2).replace(".",",")} dias</span></div>
       <div class="kpi"><span class="eyebrow">Deságio calculado</span><span class="v">${money(X.des)}</span><span class="s">juros ${money(X.juros)} + tarifas ${money(X.cob)}</span></div>
-      <div class="kpi"><span class="eyebrow">Líquido calculado</span><span class="v">${money(X.liq)}</span><span class="s">${X.aj?`com ajuste de ${money(X.aj)}`:"valor − deságio"}</span></div>
+      <div class="kpi"><span class="eyebrow">${C.origem==="cessao"?"Líquido calculado":"Líquido a receber"}</span><span class="v">${money(X.liq)}</span><span class="s">${X.aj?`com ajuste de ${money(X.aj)}`:"valor − deságio"}</span></div>
       ${liqT!=null?`<div class="kpi" style="--k:${Math.abs(dif)<0.05?"var(--st-livre)":"var(--st-bloqueada)"}"><span class="eyebrow">Líquido no termo</span><span class="v">${money(liqT)}</span><span class="s">diferença ${money(dif)} ${difTxt}</span></div>`:""}
       <div class="kpi"><span class="eyebrow">Taxa efetiva</span><span class="v">${pct4(X.efet)} a.m.</span><span class="s">taxa simples equivalente ${pct4(X.simples)} a.m.</span></div>
     </div>
@@ -1555,14 +1576,14 @@ function renderCalc(){
     const num=v=>{const x=parseFloat(String(v).replace(/\./g,"").replace(",","."));return isNaN(x)?0:x};
     const numD=v=>{const s=String(v).trim();return s.includes(",")?num(s):(parseFloat(s)||0)};
     if(c){const k=c.dataset.c;C[k]=k==="alvo"?numD(c.value):c.value;if(k==="fundo"||k==="origem")C.cessao="";render();return}
-    if(cr){const k=cr.dataset.cr;r[k]=k==="fTipo"?cr.value:numD(cr.value);render()}};
+    if(cr){const k=cr.dataset.cr;r[k]=(k==="fTipo"||k==="metodo")?cr.value:numD(cr.value);render()}};
   const a=$("#cx-alvo");if(a)a.onclick=()=>{const alvo=(+C.alvo||0)/100;let lo=0,hi=10;for(let i=0;i<80;i++){const m=(lo+hi)/2;const y=calcDesagio(tits,C.data,{...r,taxa:m}).efet;if(y<alvo)lo=m;else hi=m}r.taxa=Math.round((lo+hi)/2*10000)/10000;render()};
   const rs=$("#cx-reset");if(rs)rs.onclick=()=>{C._k=null;render()};
-  const sv=$("#cx-save");if(sv)sv.onclick=async()=>{const v={taxa:+r.taxa||0,fTipo:r.fTipo,fDias:+r.fDias||0,fixas:+r.fixas||0,porTit:+r.porTit||0,obs:r.obs||""};
+  const sv=$("#cx-save");if(sv)sv.onclick=async()=>{const v={taxa:+r.taxa||0,metodo:r.metodo||"simples",fTipo:r.fTipo,fDias:+r.fDias||0,fixas:+r.fixas||0,porTit:+r.porTit||0,obs:r.obs||""};
     try{await S.db.doc("config/regrasfundos").update({m:{[C.fundo]:v}})}catch(er){try{await S.db.doc("config/regrasfundos").set({m:{...(S.regras||{}),[C.fundo]:v}})}catch(e2){return toast(dbErr(e2))}}
     toast("Regra do "+C.fundo+" salva")};
   const xl=$("#cx-xls");if(xl)xl.onclick=()=>{if(!window.XLSX)return toast("Recarregue a página e tente de novo.");
-    const rows=[["Fundo",C.fundo,"Cessão",C.origem==="cessao"?C.cessao:"simulação","Data",dBR(C.data)],["Taxa % a.m.",+r.taxa,"Float",`${r.fDias} ${r.fTipo==="uteis"?"dias úteis":"dias corridos"}`,"Tarifas",X.cob],[],["NF","Parcela","Sacado","Vencimento","Prazo","D+","Valor","Deságio","Líquido"]];
+    const rows=[["Fundo",C.fundo,"Cessão",C.origem==="cessao"?C.cessao:"simulação","Data",dBR(C.data)],["Taxa % a.m.",+r.taxa,"Juros",{simples:"simples",composto30:"composto acima de 30 dias",composto:"composto"}[r.metodo||"simples"],"Float",`${r.fDias} ${r.fTipo==="uteis"?"dias úteis":"dias corridos"}`,"Tarifas",X.cob],[],["NF","Parcela","Sacado","Vencimento","Prazo","D+","Valor","Deságio","Líquido"]];
     X.L.forEach(t=>rows.push([+t.nf,t.par||"",t.nome,dBR(t.ven),t.pz,t.fl,t.valor,t.juros,Math.round((t.valor-t.juros)*100)/100]));
     rows.push(["Tarifas","","","","","","",X.cob,""],["Total","","","","","",Math.round(X.face*100)/100,X.des,Math.round((X.face-X.des)*100)/100]);
     if(X.aj)rows.push(["Ajuste / regresso","","","","","","",X.aj,""]);rows.push(["Líquido calculado","","","","","","","",X.liq]);
