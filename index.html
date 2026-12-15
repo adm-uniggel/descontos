@@ -1492,14 +1492,19 @@ function calcDesagio(tits,dataOp,r){const tx=(+r.taxa||0)/100;
   const efet=face>des&&med>0?Math.pow(face/(face-des),30/med)-1:0;
   return {L,face,juros,cob,aj,des,liq,med,efet,simples:face&&med?des/(face*med/30):0}}
 const venCessao=(n,data)=>(data&&data<"2026-11-01"&&n.ven0)?n.ven0:n.ven;
-function lerNotasColadas(txt){const out=[];
+function lerNotasColadas(txt){const out=[];let col=null;
+  const dataISO=x=>{let m=String(x).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(m){const a=m[3].length===2?"20"+m[3]:m[3];return `${a}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}return /^\d{4}-\d{2}-\d{2}$/.test(String(x).trim())?String(x).trim():""};
+  const num=x=>{const t=String(x).trim().replace(/^R\$\s*/,"");if(/^-?[\d.]+,\d{1,2}$/.test(t))return parseFloat(t.replace(/\./g,"").replace(",","."));if(/^-?\d+(\.\d{1,2})?$/.test(t)&&t.includes("."))return parseFloat(t);return NaN};
   for(const linha of String(txt).split(/\r?\n/)){const l=linha.trim();if(!l)continue;
+    /* linha de cabeçalho (ex.: copiada do Protheus/Excel): guarda a posição de cada coluna */
+    if(/venc/i.test(l)&&!/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(l)){const h=linha.split("\t").map(x=>x.trim().toLowerCase());if(h.length>2){const f=re=>h.findIndex(x=>re.test(x));
+      col={vens:h.map((x,k)=>/venc/.test(x)?k:-1).filter(k=>k>=0),ven:f(/venc/),val:f(/saldo/)>=0?f(/saldo/):f(/vlr|valor/),nf:f(/t[íi]tulo|^nf|dupl|n[úu]mero|^no\.?/),nome:f(/raz[ãa]o|sacado/)>=0?f(/raz[ãa]o|sacado/):f(/nome|cliente/)}}continue}
+    if(col&&col.ven>=0&&col.val>=0&&linha.includes("\t")){const c=linha.split("\t");const ven=col.vens.map(k=>dataISO(c[k]||"")).filter(Boolean).sort().pop()||"",valor=/^\s*\d+\s*$/.test(c[col.val]||"")?parseFloat(c[col.val]):num(c[col.val]||"");
+      if(ven&&valor>0){const [n,par]=String(col.nf>=0?c[col.nf]:"").trim().replace(/^0+/,"").split("/");out.push({id:"c"+out.length,nf:n||"",par:par||"",nome:(col.nome>=0?String(c[col.nome]).trim():"")||"-",ven,valor})}continue}
     let tk=l.split(/\t|;|\s{2,}/).map(x=>x.trim()).filter(Boolean);if(tk.length<3)tk=l.split(/\s+/).filter(Boolean);let ven="",valor=0,nf="",nome="";
-    for(const x of tk){let m;
-      if(!ven&&(m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))){const a=m[3].length===2?"20"+m[3]:m[3];ven=`${a}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;continue}
-      if(!ven&&/^\d{4}-\d{2}-\d{2}$/.test(x)){ven=x;continue}
-      const t=x.replace(/^R\$\s*/,"");
-      if(/^-?[\d.]+,\d{1,2}$/.test(t)||/^-?\d+\.\d{1,2}$/.test(t)){const v=t.includes(",")?parseFloat(t.replace(/\./g,"").replace(",",".")):parseFloat(t);if(v>valor)valor=v;continue}
+    for(const x of tk){const d=dataISO(x);
+      if(d){if(!ven||d>ven)ven=d;continue} /* várias datas na linha (emissão, vencimento...): usa a mais distante */
+      const v=num(x);if(!isNaN(v)){if(v>valor)valor=v;continue}
       if(!nf&&/^\d{1,9}(\/\d{1,3})?$/.test(x)){nf=x.replace(/^0+/,"");continue}
       if(/[A-Za-zÀ-ú]/.test(x)&&x.length>nome.length)nome=x}
     if(ven&&valor>0){const [n,par]=nf.split("/");out.push({id:"c"+out.length,nf:n||"",par:par||"",nome:nome||"-",ven,valor})}}
