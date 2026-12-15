@@ -1549,25 +1549,27 @@ function renderPadrao(){
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
   let face=0,liq=0,pmS=0,L=[];
   if(P.origem==="manual"){face=nD(P.bruto);const pm=nD(P.pm);if(face>0&&pm>0){const d=pm+fl;liq=Math.round(face*fator(d)*100)/100;pmS=pm}}
-  else{for(const t of tits){const pz=diffD(P.data,t.ven),d=pz+fl,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,d,l});face+=t.valor;liq+=l;pmS+=t.valor*pz}if(face)pmS/=face;
-    if(nD(P.pmOver)>0&&face>0)liq=Math.round(face*fator(nD(P.pmOver)+fl)*100)/100}
-  const pmUsado=P.origem==="manual"?nD(P.pm):(nD(P.pmOver)>0?nD(P.pmOver):pmS);
+  let pmT=0;const regraF={fTipo:P.fTipo==="corridos"?"corridos":"uteis",fDias:fl};
+  if(P.origem!=="manual"){for(const t of tits){const pz=diffD(P.data,t.ven),fd=floatDias(t.ven,regraF),d=pz+fd,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,fd,d,pago:addD(t.ven,fd),l});face+=t.valor;liq+=l;pmS+=t.valor*pz;pmT+=t.valor*d}if(face){pmS/=face;pmT/=face}
+    if(nD(P.pmOver)>0&&face>0)liq=Math.round(face*fator(nD(P.pmOver))*100)/100}
+  const pmUsado=P.origem==="manual"?nD(P.pm)+fl:(nD(P.pmOver)>0?nD(P.pmOver):pmT);
   const ok=face>0&&liq>0;const vencidas=L.filter(t=>t.pz<=0).length;
   const prop=nD(P.proposta),tar=nD(P.tarifas);
-  const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual"||nD(P.pmOver)>0)return face*f(pmUsado+fl);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
+  const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual"||nD(P.pmOver)>0)return face*f(pmUsado);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
   const solveTx=alvoL=>{if(!(ok&&alvoL>0&&alvoL<face))return null;let lo=0,hi=0.5;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(liqAt(m)>alvoL)lo=m;else hi=m}return (lo+hi)/2};
   const txProp=solveTx(prop),txJuros=tar>0?solveTx(prop+tar):null;
   const sel=(k,v,o)=>`<select data-p="${k}">${o.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${b}</option>`).join("")}</select>`;
   const lab=(t,x)=>`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">${t}${x}</label>`;
   let h=`<div class="panel" style="margin-bottom:16px"><h2>Líquido alvo (padrão Uniggel)</h2>
-    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Quanto tem que cair na conta, já sem juros, tarifas e tudo mais, para a operação custar no máximo a taxa final escolhida. É o valor para negociar com o fundo. <b>Composto:</b> valor ÷ (1 + taxa)^(dias ÷ 30). <b>Simples:</b> valor × (1 − taxa × dias ÷ 30). Dias = da data da liberação até o vencimento + float.</p>
+    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Quanto tem que cair na conta, já sem juros, tarifas e tudo mais, para a operação custar no máximo a taxa final escolhida. É o valor para negociar com o fundo. <b>Composto:</b> valor ÷ (1 + taxa)^(dias ÷ 30). <b>Simples:</b> valor × (1 − taxa × dias ÷ 30). Dias = da data da liberação até o dia em que a nota é paga: vencimento em fim de semana ou feriado vai para o próximo dia útil, depois soma o float (em dias úteis ou corridos, sempre caindo em dia útil).</p>
     <div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
       ${lab("Calcular sobre",sel("origem",P.origem,[["pdf","Termo ou borderô (PDF)"],["colar","Colar notas"],["sel",`Notas selecionadas (${S.sel.size})`],["manual","Valor e prazo médio"]]))}
       ${lab("Data da liberação",`<input type="date" data-p="data" value="${esc(P.data)}">`)}
       ${lab("Float (dias)",`<input data-p="float" value="${esc(String(P.float))}" inputmode="numeric" style="width:70px">`)}
+      ${P.origem!=="manual"?lab("Contar o float em",sel("fTipo",P.fTipo||"uteis",[["uteis","dias úteis"],["corridos","dias corridos"]])):""}
       ${lab("Taxa final (% a.m.)",`<input data-p="taxa" value="${esc(String(P.taxa).replace(".",","))}" inputmode="decimal" style="width:80px">`)}
       ${lab("Juros",sel("met",P.met,[["composto","composto"],["simples","simples"]]))}
-      ${P.origem!=="manual"?lab("Prazo médio (dias)",`<input data-p="pmOver" value="${esc(P.pmOver||"")}" inputmode="decimal" style="width:110px" placeholder="${ok&&pmS?pmS.toFixed(2).replace(".",","):"calcula sozinho"}" title="Deixe vazio para calcular pelas notas (da liberação até cada vencimento). Digite para usar o prazo médio do fundo.">`):""}
+      ${P.origem!=="manual"?lab("Prazo médio (dias)",`<input data-p="pmOver" value="${esc(P.pmOver||"")}" inputmode="decimal" style="width:110px" placeholder="${ok&&pmT?pmT.toFixed(2).replace(".",","):"calcula sozinho"}" title="Deixe vazio para calcular pelas notas: da liberação até o dia em que cada nota é paga (vencimento passado para dia útil + float). Digite para usar o prazo médio total que o fundo informou.">`):""}
     </div>
     ${P.origem==="manual"?`<div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">${lab("Valor bruto (R$)",`<input data-p="bruto" value="${esc(P.bruto)}" inputmode="decimal" style="width:150px">`)}${lab("Prazo médio (dias, a partir da liberação)",`<input data-p="pm" value="${esc(P.pm)}" inputmode="decimal" style="width:110px">`)}</div>`:""}
     ${P.origem==="pdf"?`<div class="row" style="gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><label class="btn sm" style="cursor:pointer">Escolher PDF do termo ou borderô<input type="file" id="pd-pdf" accept="application/pdf,.pdf" style="display:none"></label><span class="muted" style="font-size:12px">${P.pdfNome?`Lido: <b>${esc(P.pdfNome)}</b> · ${(P.txt||"").split("\n").filter(Boolean).length} notas encontradas. Confira abaixo; dá para corrigir na caixa.`:"O site lê as notas (número, vencimento e valor), a data e o líquido do documento."}</span></div>
@@ -1582,7 +1584,7 @@ function renderPadrao(){
       <div class="kpi" style="--k:var(--st-livre)"><span class="eyebrow">Líquido mínimo a receber</span><span class="v">${money(liq)}</span><span class="s">para ${(i*100).toFixed(2).replace(".",",")}% a.m. final (${met})</span></div>
       <div class="kpi"><span class="eyebrow">Valor bruto</span><span class="v">${money(face)}</span><span class="s">${P.origem==="manual"?"informado":L.length+" títulos"}</span></div>
       <div class="kpi"><span class="eyebrow">Deságio máximo</span><span class="v">${money(face-liq)}</span><span class="s">juros + tarifas + tudo do fundo</span></div>
-      <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">+ float ${fl} dia${fl===1?"":"s"} · liberação ${dBR(P.data)}${P.origem!=="manual"?(nD(P.pmOver)>0?` · digitado (pelas notas: ${pmS.toFixed(2).replace(".",",")})`:" · calculado pelas notas"):""}</span></div>
+      <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">${P.origem==="manual"?`${nD(P.pm)} + float ${fl}`:nD(P.pmOver)>0?`digitado (pelas notas: ${pmT.toFixed(2).replace(".",",")})`:`${pmS.toFixed(2).replace(".",",")} até o vencimento + ${(pmT-pmS).toFixed(2).replace(".",",")} de dia útil/float`} · liberação ${dBR(P.data)}</span></div>
     </div>
     <div class="panel" style="margin-top:12px"><h3 style="margin:0 0 8px">Taxa que o fundo está cobrando</h3><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
       ${lab("Líquido do termo / proposto (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="vem do PDF">`)}
@@ -1594,9 +1596,9 @@ function renderPadrao(){
       <div class="kpi"><span class="eyebrow">Deságio cobrado</span><span class="v">${money(face-prop)}</span><span class="s">${tar>0?`juros ${money(face-prop-tar)} + tarifas ${money(tar)}`:"juros + tarifas"}</span></div>
     </div>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Coloque o PDF do termo/borderô ou digite o líquido para ver a taxa que o fundo está cobrando.</p>`}
     </div>
-    ${L.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>NF</th><th>Sacado</th><th>Vencimento</th><th class="r">Prazo</th><th class="r">Float</th><th class="r">Valor</th><th class="r">Deságio máx.</th><th class="r">Líquido mín.</th></tr></thead><tbody>
-    ${L.map(t=>`<tr><td class="num">${esc(t.nf)}${t.par?"/"+esc(t.par):""}</td><td><div class="nome">${esc(t.nome)}</div></td><td class="num">${dBR(t.ven)}</td><td class="r num">${t.pz}</td><td class="r num">${fl}</td><td class="r num">${money(t.valor)}</td><td class="r num">${money(t.valor-t.l)}</td><td class="r num">${money(t.l)}</td></tr>`).join("")}
-    <tr><td colspan="5"><b>Total</b></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(face-liq)}</b></td><td class="r num"><b>${money(liq)}</b></td></tr>
+    ${L.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>NF</th><th>Sacado</th><th>Vencimento</th><th>Pago em</th><th class="r">Dias</th><th class="r">+ dia útil/float</th><th class="r">Valor</th><th class="r">Deságio máx.</th><th class="r">Líquido mín.</th></tr></thead><tbody>
+    ${L.map(t=>`<tr><td class="num">${esc(t.nf)}${t.par?"/"+esc(t.par):""}</td><td><div class="nome">${esc(t.nome)}</div></td><td class="num">${dBR(t.ven)}</td><td class="num">${dBR(t.pago)}</td><td class="r num">${t.d}</td><td class="r num">${t.fd}</td><td class="r num">${money(t.valor)}</td><td class="r num">${money(t.valor-t.l)}</td><td class="r num">${money(t.l)}</td></tr>`).join("")}
+    <tr><td colspan="6"><b>Total</b> <span class="muted" style="font-size:12px">prazo médio ${pmT.toFixed(2).replace(".",",")} dias</span></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(L.reduce((s,t)=>s+t.valor-t.l,0))}</b></td><td class="r num"><b>${money(L.reduce((s,t)=>s+t.l,0))}</b></td></tr>
     </tbody></table></div></div>`:""}`}
   $("#main").innerHTML=h;
   $("#main").onchange=async e=>{
