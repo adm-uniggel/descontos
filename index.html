@@ -1527,13 +1527,14 @@ function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0,tar=0;
     const nf=tk.find(x=>/^\d{2,9}([\/-]\d{1,3})?$/.test(x));if(!nf)continue;
     const nome=(l.match(/[A-Za-zÀ-ú][A-Za-zÀ-ú .&\-]{5,}/g)||[]).map(x=>x.trim()).filter(x=>x.length>=6&&!/^(DM|DP|NP|CH)$/.test(x)).sort((a,b)=>b.length-a.length)[0]||"";
     out.push(`${nf.replace(/^0+/,"").replace("-","/")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
-  if(!out.length){/* tabela copiada em colunas: uma coluna de NFs, outra de valores, outra de vencimentos */
+  {const col=[];/* tabela copiada em colunas: uma coluna de NFs, outra de valores, outra de vencimentos */
     const runs=[];let cur=null;
     for(const raw of linhas){const l=String(raw).trim();if(!l){cur=null;continue}
       const t=/^(R\$\s*)?-?\d{1,3}(\.\d{3})*,\d{2}$/.test(l)?"m":/^\d{2}\/\d{2}\/\d{4}$/.test(l)?"d":/^\d{2,9}([\/-]\d{1,3})?$/.test(l)?"n":"";
       if(!t){cur=null;continue}if(!cur||cur.t!==t){cur={t,v:[]};runs.push(cur)}cur.v.push(l)}
     for(const d of runs.filter(r=>r.t==="d")){const m=runs.filter(r=>r.t==="m"&&r.v.length===d.v.length).pop();if(!m)continue;const n=runs.find(r=>r.t==="n"&&r.v.length===d.v.length);
-      d.v.forEach((dt,k)=>{const v=parseFloat(m.v[k].replace(/^R\$\s*/,"").replace(/\./g,"").replace(",","."));if(v>=50)out.push(`${n?n.v[k].replace(/^0+/,"").replace("-","/"):""}; ; ${dt}; ${v.toFixed(2).replace(".",",")}`)});if(out.length)break}}
+      d.v.forEach((dt,k)=>{const v=parseFloat(m.v[k].replace(/^R\$\s*/,"").replace(/\./g,"").replace(",","."));if(v>=50)col.push(`${n?n.v[k].replace(/^0+/,"").replace("-","/"):""}; ; ${dt}; ${v.toFixed(2).replace(".",",")}`)});if(col.length)break}
+    if(col.length>out.length)out.splice(0,out.length,...col)}
   if(!data){const M={janeiro:1,fevereiro:2,"março":3,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
     for(const raw of linhas){if(/firmad|contrato/i.test(raw))continue;const m=String(raw).match(/(\d{1,2}) de ([A-Za-zçÇ]+) de (\d{4})/i);if(m&&M[m[2].toLowerCase()])data=`${m[1].padStart(2,"0")}/${String(M[m[2].toLowerCase()]).padStart(2,"0")}/${m[3]}`}}
   return {linhas:out,data,liq:liqP||liqL,tar}}
@@ -1543,15 +1544,17 @@ function renderPadrao(){
   const i=nD(P.taxa)/100,fl=Math.round(nD(P.float)),met=P.met;
   const fator=d=>met==="simples"?1-i*d/30:1/Math.pow(1+i,d/30);
   let tits=[];
-  if(P.origem==="colar"||P.origem==="pdf"){tits=lerNotasColadas(P.txt||"");if(!tits.length&&P.txt){const r=extrairNotasTexto(String(P.txt).split(/\r?\n/));tits=lerNotasColadas(r.linhas.join("\n"))}}
+  if(P.origem==="colar"||P.origem==="pdf"){const r=extrairNotasTexto(String(P.txt||"").split(/\r?\n/));tits=r.linhas.length?lerNotasColadas(r.linhas.join("\n")):lerNotasColadas(String(P.txt||"").split(/\r?\n/).filter(l=>!/total|vencimento:|pagamento|pre[çc]o|l[íi]quido|bruto|des[áa]gio/i.test(l)).join("\n"))}
   else if(P.origem==="sel")tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}));
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
   let face=0,liq=0,pmS=0,L=[];
   if(P.origem==="manual"){face=nD(P.bruto);const pm=nD(P.pm);if(face>0&&pm>0){const d=pm+fl;liq=Math.round(face*fator(d)*100)/100;pmS=pm}}
-  else{for(const t of tits){const pz=diffD(P.data,t.ven),d=pz+fl,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,d,l});face+=t.valor;liq+=l;pmS+=t.valor*pz}if(face)pmS/=face}
-  const ok=face>0&&liq>0;
+  else{for(const t of tits){const pz=diffD(P.data,t.ven),d=pz+fl,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,d,l});face+=t.valor;liq+=l;pmS+=t.valor*pz}if(face)pmS/=face;
+    if(nD(P.pmOver)>0&&face>0)liq=Math.round(face*fator(nD(P.pmOver)+fl)*100)/100}
+  const pmUsado=P.origem==="manual"?nD(P.pm):(nD(P.pmOver)>0?nD(P.pmOver):pmS);
+  const ok=face>0&&liq>0;const vencidas=L.filter(t=>t.pz<=0).length;
   const prop=nD(P.proposta),tar=nD(P.tarifas);
-  const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual")return face*f(nD(P.pm)+fl);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
+  const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual"||nD(P.pmOver)>0)return face*f(pmUsado+fl);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
   const solveTx=alvoL=>{if(!(ok&&alvoL>0&&alvoL<face))return null;let lo=0,hi=0.5;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(liqAt(m)>alvoL)lo=m;else hi=m}return (lo+hi)/2};
   const txProp=solveTx(prop),txJuros=tar>0?solveTx(prop+tar):null;
   const sel=(k,v,o)=>`<select data-p="${k}">${o.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${b}</option>`).join("")}</select>`;
@@ -1564,6 +1567,7 @@ function renderPadrao(){
       ${lab("Float (dias)",`<input data-p="float" value="${esc(String(P.float))}" inputmode="numeric" style="width:70px">`)}
       ${lab("Taxa final (% a.m.)",`<input data-p="taxa" value="${esc(String(P.taxa).replace(".",","))}" inputmode="decimal" style="width:80px">`)}
       ${lab("Juros",sel("met",P.met,[["composto","composto"],["simples","simples"]]))}
+      ${P.origem!=="manual"?lab("Prazo médio (dias)",`<input data-p="pmOver" value="${esc(P.pmOver||"")}" inputmode="decimal" style="width:110px" placeholder="${ok&&pmS?pmS.toFixed(2).replace(".",","):"calcula sozinho"}" title="Deixe vazio para calcular pelas notas (da liberação até cada vencimento). Digite para usar o prazo médio do fundo.">`):""}
     </div>
     ${P.origem==="manual"?`<div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">${lab("Valor bruto (R$)",`<input data-p="bruto" value="${esc(P.bruto)}" inputmode="decimal" style="width:150px">`)}${lab("Prazo médio (dias, a partir da liberação)",`<input data-p="pm" value="${esc(P.pm)}" inputmode="decimal" style="width:110px">`)}</div>`:""}
     ${P.origem==="pdf"?`<div class="row" style="gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><label class="btn sm" style="cursor:pointer">Escolher PDF do termo ou borderô<input type="file" id="pd-pdf" accept="application/pdf,.pdf" style="display:none"></label><span class="muted" style="font-size:12px">${P.pdfNome?`Lido: <b>${esc(P.pdfNome)}</b> · ${(P.txt||"").split("\n").filter(Boolean).length} notas encontradas. Confira abaixo; dá para corrigir na caixa.`:"O site lê as notas (número, vencimento e valor), a data e o líquido do documento."}</span></div>
@@ -1572,12 +1576,13 @@ function renderPadrao(){
   </div>`;
   if(!ok){h+=`<div class="panel empty"><p>${P.origem==="manual"?"Informe o valor bruto e o prazo médio.":P.origem==="pdf"?"Escolha o PDF do termo ou do borderô.":P.origem==="sel"?"Selecione notas na aba Notas.":"Cole as notas acima e clique fora da caixa."}</p></div>`}
   else{
-    const pmTxt=(P.origem==="manual"?nD(P.pm):pmS).toFixed(2).replace(".",",");
+    const pmTxt=pmUsado.toFixed(2).replace(".",",");
+    if(vencidas)h+=`<div class="panel" style="border-left:4px solid var(--st-bloqueada);margin-bottom:12px"><b>${vencidas} nota(s) com vencimento antes ou no dia da liberação.</b> <span class="muted">Confira a data da liberação e as linhas coladas.</span></div>`;
     h+=`<div class="kpis">
       <div class="kpi" style="--k:var(--st-livre)"><span class="eyebrow">Líquido mínimo a receber</span><span class="v">${money(liq)}</span><span class="s">para ${(i*100).toFixed(2).replace(".",",")}% a.m. final (${met})</span></div>
       <div class="kpi"><span class="eyebrow">Valor bruto</span><span class="v">${money(face)}</span><span class="s">${P.origem==="manual"?"informado":L.length+" títulos"}</span></div>
       <div class="kpi"><span class="eyebrow">Deságio máximo</span><span class="v">${money(face-liq)}</span><span class="s">juros + tarifas + tudo do fundo</span></div>
-      <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">+ float ${fl} dia${fl===1?"":"s"} · liberação ${dBR(P.data)}</span></div>
+      <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">+ float ${fl} dia${fl===1?"":"s"} · liberação ${dBR(P.data)}${P.origem!=="manual"?(nD(P.pmOver)>0?` · digitado (pelas notas: ${pmS.toFixed(2).replace(".",",")})`:" · calculado pelas notas"):""}</span></div>
     </div>
     <div class="panel" style="margin-top:12px"><h3 style="margin:0 0 8px">Taxa que o fundo está cobrando</h3><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
       ${lab("Líquido do termo / proposto (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="vem do PDF">`)}
