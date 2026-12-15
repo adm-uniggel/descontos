@@ -1519,19 +1519,21 @@ async function linhasDoPdf(file){await carregaPdfJs();const doc=await window.pdf
     for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2)*2;(rows.get(y)||rows.set(y,[]).get(y)).push({x:it.transform[4],t:it.str})}
     [...rows.keys()].sort((a,b)=>b-a).forEach(y=>out.push(rows.get(y).sort((a,b)=>a.x-b.x).map(i=>i.t).join("  ")))}
   return out}
-function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0,tar=0;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
+function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0,tar=0,usaSaldo=false;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
   for(const raw of linhas){const l=String(raw).trim();if(!l)continue;
     if(!data){const m=l.match(/(?:DATA|Data da opera[çc][ãa]o|Data do pagamento[^:]*|Data de pagamento|Data da cess[ãa]o)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);if(m)data=m[1]}
     if(!liqP){const m=l.match(/(Valor a pagar|Vr\.? a Pagar ao Cedente|Valor L[íi]quido a ser Pago ao Cedente|L[íi]quido a pagar|Pre[çc]o pago a CEDENTE pela cess[ãa]o)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqP=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(!liqL){const m=l.match(/(Valor L[íi]quido|L[íi]quido)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqL=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(!tar){const m=l.match(/(Total Cobran[çc]as|Total de Tarifas|Total Tarifas)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)tar=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
+    if(/saldo\s*$/i.test(l)&&/venc/i.test(l))usaSaldo=true; /* relatório com coluna Saldo no fim: usa o saldo em aberto */
     if(/venc\.|prazo|total|maior|menor|emiss|assinatura|data:/i.test(l))continue;
     const tk=l.split(/\s+/);const datas=tk.filter(x=>/^\d{2}\/\d{2}\/\d{4}$/.test(x));if(!datas.length)continue;
     const vals=tk.filter(x=>money.test(x)).map(x=>parseFloat(x.replace(/\./g,"").replace(",",".")));if(!vals.length)continue;
-    const valor=Math.max(...vals);if(valor<50)continue;
+    const valor=usaSaldo?vals[vals.length-1]:Math.max(...vals);if(valor<50)continue;
     const nf=tk.find(x=>/^\d{2,9}([\/-]\d{1,3})?$/.test(x));if(!nf)continue;
     const nome=(l.match(/[A-Za-zÀ-ú][A-Za-zÀ-ú .&\-]{5,}/g)||[]).map(x=>x.trim()).filter(x=>x.length>=6&&!/^(DM|DP|NP|CH)$/.test(x)).sort((a,b)=>b.length-a.length)[0]||"";
-    out.push(`${nf.replace(/^0+/,"").replace("-","/")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
+    const venc=datas.length>1?datas.slice().sort((a,b)=>a.split("/").reverse().join("").localeCompare(b.split("/").reverse().join(""))).pop():datas[0]; /* emissão + vencimento: usa a mais distante */
+    out.push(`${nf.replace(/^0+/,"").replace("-","/")}; ${nome}; ${venc}; ${valor.toFixed(2).replace(".",",")}`)}
   {const col=[];/* tabela copiada em colunas: uma coluna de NFs, outra de valores, outra de vencimentos */
     const runs=[];let cur=null;
     for(const raw of linhas){const l=String(raw).trim();if(!l){cur=null;continue}
