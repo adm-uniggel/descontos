@@ -1586,6 +1586,7 @@ function renderPadrao(){
       <div class="kpi"><span class="eyebrow">Deságio máximo</span><span class="v">${money(face-liq)}</span><span class="s">juros + tarifas + tudo do fundo</span></div>
       <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">${P.origem==="manual"?`${nD(P.pm)} + float ${fl}`:nD(P.pmOver)>0?`digitado (pelas notas: ${pmT.toFixed(2).replace(".",",")})`:`${pmS.toFixed(2).replace(".",",")} até o vencimento + ${(pmT-pmS).toFixed(2).replace(".",",")} de dia útil/float`} · liberação ${dBR(P.data)}</span></div>
     </div>
+    <div class="panel" style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" id="pd-copiar">Copiar pedido para o fundo</button><span class="muted" style="font-size:12px">Copia uma mensagem pronta com as notas, a data do crédito e o líquido que a Uniggel quer receber, para colar no e-mail ou WhatsApp.</span></div>
     <div class="panel" style="margin-top:12px"><h3 style="margin:0 0 8px">Taxa que o fundo está cobrando</h3><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
       ${lab("Líquido do termo / proposto (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="vem do PDF">`)}
       ${lab("Tarifas do fundo (R$)",`<input data-p="tarifas" value="${esc(P.tarifas||"")}" inputmode="decimal" style="width:120px" placeholder="opcional">`)}
@@ -1601,6 +1602,10 @@ function renderPadrao(){
     <tr><td colspan="6"><b>Total</b> <span class="muted" style="font-size:12px">prazo médio ${pmT.toFixed(2).replace(".",",")} dias</span></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(L.reduce((s,t)=>s+t.valor-t.l,0))}</b></td><td class="r num"><b>${money(L.reduce((s,t)=>s+t.l,0))}</b></td></tr>
     </tbody></table></div></div>`:""}`}
   $("#main").innerHTML=h;
+  const bc=$("#pd-copiar");if(bc)bc.onclick=async()=>{const br=v=>money(v);
+    const linhas=L.length?L.map(t=>`• NF ${t.nf}${t.par?"/"+t.par:""}${t.nome&&t.nome!=="-"?" – "+t.nome:""} – venc. ${dBR(t.ven)} – ${br(t.valor)}`).join("\n"):`• Valor bruto ${br(face)} – prazo médio ${pmUsado.toFixed(0)} dias`;
+    const txt=`Olá! Segue a proposta da Uniggel para a antecipação abaixo:\n\n${linhas}\n\nValor bruto: ${br(face)}${L.length?` (${L.length} títulos)`:""}\nData do crédito: ${dBR(P.data)}\n\nPara fecharmos, o valor líquido a ser creditado na nossa conta (já descontados juros, float, tarifas e demais custos) deve ser de, no mínimo, ${br(liq)}.\n\nFico no aguardo da confirmação.\nNathaly – Financeiro Uniggel Sementes`;
+    try{await navigator.clipboard.writeText(txt);toast("Pedido copiado. É só colar no e-mail ou WhatsApp.")}catch(er){prompt("Copie o texto:",txt)}};
   $("#main").onchange=async e=>{
     if(e.target.id==="pd-pdf"){const f=e.target.files&&e.target.files[0];if(!f)return;toast("Lendo o PDF…");
       try{const r=extrairNotasTexto(await linhasDoPdf(f));if(!r.linhas.length){toast("Não achei notas nesse PDF. Use Colar notas.");return}
