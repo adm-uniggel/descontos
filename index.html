@@ -434,7 +434,7 @@ function cessoes(){
   const g={};
   for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida")continue;const n=S.byId.get(id);
     const key=m.fundo+"|"+(m.cessao||"");const o=g[key]||(g[key]={key,fundo:m.fundo,cessao:m.cessao||"",bruto:0,n:0,fv:0});const fv=(typeof m.vcess==="number"?m.vcess:(n?n.valor:0));o.bruto+=fv;o.n++;if(n)o.fv+=fv*Date.parse(n.ven)}
-  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.ajuste=+v.ajuste||0;o.ajusteObs=v.ajusteObs||"";o.taxa=v.taxa!=null&&v.taxa!==""?+v.taxa:null;o.data=v.data||""}});
+  Object.entries(S.cessoes).forEach(([k,v])=>{const o=g[k];if(o){o.liquido=v.liquido;o.subst=+v.subst||0;o.substObs=v.substObs||"";o.ajuste=+v.ajuste||0;o.ajusteObs=v.ajusteObs||"";o.taxa=v.taxa!=null&&v.taxa!==""?+v.taxa:null;o.inicio=v.inicio||"";o.data=v.data||""}});
   Object.values(g).forEach(o=>{if(!o.data){const x=/^(20\d{2})(\d{2})(\d{2})/.exec(o.cessao);if(x&&+x[2]>=1&&+x[2]<=12&&+x[3]>=1&&+x[3]<=31){o.data=`${x[1]}-${x[2]}-${x[3]}`;o.dataPeloNum=true}}});
   return Object.values(g).sort((a,b)=>(a.data||"9999").localeCompare(b.data||"9999")||a.fundo.localeCompare(b.fundo)||String(a.cessao).localeCompare(String(b.cessao)));
 }
@@ -1471,12 +1471,13 @@ const FERIADOS=new Set(["2026-01-01","2026-02-16","2026-02-17","2026-04-03","202
 const REGRAS0={ACREDITAR:{taxa:1.89,metodo:"simples",fTipo:"uteis",fDias:3,fixas:613.75,porTit:9.5,obs:"Juros simples: valor × taxa × (dias + float) ÷ 30. Float de 3 dias úteis (vencimento em fim de semana ou feriado passa para o dia útil seguinte). Tarifas R$ 613,75 por operação + R$ 9,50 por título, somadas no deságio do borderô. A taxa (fator, com 4 casas) muda a cada operação para dar ~2% a.m. efetiva: salve a taxa de cada cessão. Conferido no borderô 59663 (fator 1,8900) no centavo."},
   ATHENA:{taxa:1.90,metodo:"composto30",fTipo:"corridos",fDias:2,fixas:323.92,porTit:2,obs:"Juros compostos sobre o valor de face acima de 30 dias: valor × ((1 + taxa)^(dias ÷ 30) − 1). Conferido no borderô 6375 (1,90%, 92 dias, deságio R$ 63.631,10). Float D+2: vencimento em fim de semana ou feriado passa para o dia útil seguinte, soma 2 dias e cai de novo no dia útil. Tarifas: TAC 292 + assinatura digital 27,02 (varia) + registro 4,90 + cobrança R$ 2 por título. Pendências antigas descontadas entram em Ajuste."},
   MULTIAGRO:{taxa:2.00,fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:"Confirmar float e tarifas com o fundo."},
-  SOMMA:{taxa:2.10,fTipo:"uteis",fDias:0,fixas:500,porTit:0,obs:"Tarifa de R$ 500 no termo. Confirmar float com o fundo."}};
+  SOMMA:{taxa:2.10,metodo:"simples",fTipo:"corridos1",fDias:1,fixas:138,porTit:2.90,obs:"Juros simples título a título: valor × 2,10% × (dias + float) ÷ 30. Prazo contado da data de efetivação (use \"Início do prazo\"). Float D+1: vencimento em fim de semana ou feriado vai para o dia útil seguinte e soma 1 dia corrido. Tarifas por operação: TAC 100 + TED 10 + aditivo digital 7 + consulta financeira (21 na 186248, varia com os sacados) = 138; por título: registro 1,90 + documento digital 1,00 = 2,90. O reembolso de tarifas do termo (Anexo III) é amortização da conta de tarifas: lançar em Ajuste. Conferido na 186248 no centavo."}};
 const isoD=d=>d.toISOString().slice(0,10);
 const addD=(s,k)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+k);return isoD(d)};
 const diaUtil=s=>{const w=new Date(s+"T12:00:00Z").getUTCDay();return w!==0&&w!==6&&!FERIADOS.has(s)};
 const diffD=(a,b)=>Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/864e5);
 function floatDias(ven,r){const n=Math.max(0,Math.round(+r.fDias||0));
+  if(r.fTipo==="corridos1"){let d=ven;while(!diaUtil(d))d=addD(d,1);return diffD(ven,addD(d,n))}
   if(r.fTipo==="corridos"){let d=ven;while(!diaUtil(d))d=addD(d,1);d=addD(d,n);while(!diaUtil(d))d=addD(d,1);return diffD(ven,d)}
   let d=ven;while(!diaUtil(d))d=addD(d,1);let k=0;while(k<n){d=addD(d,1);if(diaUtil(d))k++}return diffD(ven,d)}
 function calcDesagio(tits,dataOp,r){const tx=(+r.taxa||0)/100;
@@ -1513,7 +1514,7 @@ function renderCalc(){
   if(C.origem==="cessao"&&!ces.some(c=>String(c.cessao)===String(C.cessao)))C.cessao=ces.length?String(ces[ces.length-1].cessao):"";
   const ce=C.origem==="cessao"?ces.find(c=>String(c.cessao)===String(C.cessao)):null;
   const chave=C.fundo+"|"+(C.origem==="cessao"?C.cessao:"sel");
-  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,metodo:"simples",fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:ce?(+ce.ajuste||0):0};if(ce&&ce.taxa!=null)C.r.taxa=ce.taxa;C.ajObs=ce?(ce.ajusteObs||""):"";if(ce&&ce.data)C.data=ce.data}
+  if(C._k!==chave){C._k=chave;C.r={...(R[C.fundo]||{taxa:0,metodo:"simples",fTipo:"uteis",fDias:0,fixas:0,porTit:0,obs:""}),ajuste:ce?(+ce.ajuste||0):0};if(ce&&ce.taxa!=null)C.r.taxa=ce.taxa;C.ajObs=ce?(ce.ajusteObs||""):"";if(ce&&ce.data)C.data=ce.inicio||ce.data}
   const r=C.r;
   let tits=[];
   if(ce){for(const id of Object.keys({...S.seedM,...S.marcas})){const m=mk(id);if(!m||m.etapa!=="cedida"||m.fundo!==C.fundo||String(m.cessao||"")!==String(C.cessao))continue;const n=S.byId.get(id);if(!n)continue;
@@ -1531,13 +1532,13 @@ function renderCalc(){
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Fundo<select data-c="fundo">${fundos.map(f=>`<option ${f===C.fundo?"selected":""}>${esc(f)}</option>`).join("")}</select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Calcular sobre<select data-c="origem"><option value="cessao" ${C.origem==="cessao"?"selected":""}>Uma cessão (conferir termo)</option><option value="sel" ${C.origem==="sel"?"selected":""}>Notas selecionadas (${S.sel.size})</option><option value="colar" ${C.origem==="colar"?"selected":""}>Colar notas (simular antecipação)</option></select></label>
       ${C.origem==="cessao"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Cessão<select data-c="cessao">${ces.length?ces.map(c=>`<option value="${esc(c.cessao)}" ${String(c.cessao)===String(C.cessao)?"selected":""}>${esc(c.cessao)}${c.data?" · "+dBR(c.data):""}</option>`).join(""):`<option value="">Nenhuma cessão deste fundo</option>`}</select></label>`:""}
-      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Data da operação<input type="date" data-c="data" value="${esc(C.data)}"></label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)" title="Data a partir da qual o fundo conta o prazo. Na cessão, fica salva; se for diferente da data da cessão, a data oficial continua a mesma.">${ce?"Início do prazo":"Data da operação"}<input type="date" data-c="data" value="${esc(C.data)}">${ce&&ce.data?`<span style="font-size:11px">${C.data!==ce.data?"cessão de "+dBR(ce.data):"= data da cessão"}</span>`:""}</label>
     </div>
     ${C.origem==="colar"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted);margin-top:10px">Cole as notas, uma por linha: NF, sacado, vencimento e valor (pode copiar do Excel)<textarea data-c="txt" rows="6" style="width:100%;font-family:inherit" placeholder="28138	AGROGENE	28/02/2027	166.901,91">${esc(C.txt||"")}</textarea></label>`:""}
     <div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">${ce?"Taxa da operação (% a.m.)":"Taxa (% a.m.)"}${inp("taxa",r.taxa,'inputmode="decimal"')}${ce?`<span style="font-size:11px">${ce.taxa!=null?(Math.abs(ce.taxa-(+r.taxa||0))<1e-9?"✓ salva na cessão":"salvando…"):"taxa da regra do fundo"}</span>`:""}</label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Juros<select data-cr="metodo"><option value="simples" ${(r.metodo||"simples")==="simples"?"selected":""}>simples</option><option value="composto30" ${r.metodo==="composto30"?"selected":""}>composto acima de 30 dias</option><option value="composto" ${r.metodo==="composto"?"selected":""}>composto sempre</option><option value="vp" ${r.metodo==="vp"?"selected":""}>composto por dentro (valor presente)</option></select></label>
-      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Float<select data-cr="fTipo"><option value="uteis" ${r.fTipo==="uteis"?"selected":""}>dias úteis após o vencimento</option><option value="corridos" ${r.fTipo==="corridos"?"selected":""}>dias corridos (rola p/ dia útil)</option></select></label>
+      <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Float<select data-cr="fTipo"><option value="uteis" ${r.fTipo==="uteis"?"selected":""}>dias úteis após o vencimento</option><option value="corridos" ${r.fTipo==="corridos"?"selected":""}>dias corridos (rola p/ dia útil)</option><option value="corridos1" ${r.fTipo==="corridos1"?"selected":""}>dias corridos após o 1º dia útil</option></select></label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Dias de float${inp("fDias",r.fDias,'inputmode="numeric" style="width:70px"')}</label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Tarifas fixas (R$)${inp("fixas",r.fixas,'inputmode="decimal"')}</label>
       <label class="form" style="gap:4px;font-size:12px;color:var(--muted)">Tarifa por título (R$)${inp("porTit",r.porTit,'inputmode="decimal"')}</label>
@@ -1585,7 +1586,7 @@ function renderCalc(){
       try{await S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),...v}}})}
       catch(er){try{await S.db.doc("config/cessoes").set({m:{...S.cessoes,[key]:{...(S.cessoes[key]||{}),fundo,cessao:rest.join("|"),...v}}})}catch(e2){toast(dbErr(e2));return}}
       toast("Taxa salva na cessão "+ce.cessao)};
-    if(c){const k=c.dataset.c;C[k]=k==="alvo"?numD(c.value):c.value;if(k==="fundo"||k==="origem")C.cessao="";if(k==="ajObs")salvaAj();render();return}
+    if(c){const k=c.dataset.c;C[k]=k==="alvo"?numD(c.value):c.value;if(k==="fundo"||k==="origem")C.cessao="";if(k==="ajObs")salvaAj();if(k==="data"&&ce&&S.canWrite){const key=ce.key,[fundo,...rest]=key.split("|");S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),inicio:c.value===ce.data?"":c.value}}}).then(()=>toast("Início do prazo salvo na cessão "+ce.cessao)).catch(er=>toast(dbErr(er)))}render();return}
     if(cr){const k=cr.dataset.cr;r[k]=(k==="fTipo"||k==="metodo")?cr.value:numD(cr.value);if(k==="ajuste")salvaAj();if(k==="taxa")salvaTx();render()}};
   const salvaTxAlvo=async()=>{if(!ce||!S.canWrite)return;const key=ce.key,[fundo,...rest]=key.split("|");
     try{await S.db.doc("config/cessoes").update({m:{[key]:{fundo,cessao:rest.join("|"),taxa:r.taxa}}})}catch(er){toast(dbErr(er))}};
