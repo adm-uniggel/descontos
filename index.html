@@ -1604,7 +1604,7 @@ function renderPadrao(){
   $("#main").innerHTML=h;
   const bc=$("#pd-copiar");if(bc)bc.onclick=async()=>{const br=v=>money(v);
     const linhas=L.length?L.map(t=>`• NF ${t.nf}${t.par?"/"+t.par:""}${t.nome&&t.nome!=="-"?" – "+t.nome:""} – venc. ${dBR(t.ven)} – ${br(t.valor)}`).join("\n"):`• Valor bruto ${br(face)} – prazo médio ${pmUsado.toFixed(0)} dias`;
-    const txt=`Olá! Segue a proposta da Uniggel para a antecipação abaixo:\n\n${linhas}\n\nValor bruto: ${br(face)}${L.length?` (${L.length} títulos)`:""}\nData do crédito: ${dBR(P.data)}\n\nPara fecharmos, o valor líquido a ser creditado na nossa conta (já descontados juros, float, tarifas e demais custos) deve ser de, no mínimo, ${br(liq)}.\n\nFico no aguardo da confirmação.\nNathaly – Financeiro Uniggel Sementes`;
+    const txt=`Olá! Segue a proposta da Uniggel para a antecipação abaixo:\n\n${linhas}\n\nValor bruto: ${br(face)}${L.length?` (${L.length} títulos)`:""}\nData do crédito: ${dBR(P.data)}\n\nNossa referência é um custo final de ${(i*100).toFixed(2).replace(".",",")}% a.m., contado a partir da data do crédito. Ou seja, o valor líquido a ser creditado na nossa conta (já descontados juros, float, tarifas e demais custos) deve ser de, no mínimo, ${br(liq)}.\n\nFico no aguardo da confirmação.\nNathaly – Financeiro Uniggel Sementes`;
     try{await navigator.clipboard.writeText(txt);toast("Pedido copiado. É só colar no e-mail ou WhatsApp.")}catch(er){prompt("Copie o texto:",txt)}};
   $("#main").onchange=async e=>{
     if(e.target.id==="pd-pdf"){const f=e.target.files&&e.target.files[0];if(!f)return;toast("Lendo o PDF…");
