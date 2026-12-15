@@ -1514,11 +1514,12 @@ async function linhasDoPdf(file){await carregaPdfJs();const doc=await window.pdf
     for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2)*2;(rows.get(y)||rows.set(y,[]).get(y)).push({x:it.transform[4],t:it.str})}
     [...rows.keys()].sort((a,b)=>b-a).forEach(y=>out.push(rows.get(y).sort((a,b)=>a.x-b.x).map(i=>i.t).join("  ")))}
   return out}
-function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
+function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0,tar=0;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
   for(const raw of linhas){const l=String(raw).trim();if(!l)continue;
     if(!data){const m=l.match(/(?:DATA|Data da opera[çc][ãa]o)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);if(m)data=m[1]}
     if(!liqP){const m=l.match(/(Valor a pagar|Vr\.? a Pagar ao Cedente|Valor L[íi]quido a ser Pago ao Cedente|L[íi]quido a pagar)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqP=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(!liqL){const m=l.match(/(Valor L[íi]quido|L[íi]quido)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqL=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
+    if(!tar){const m=l.match(/(Total Cobran[çc]as|Total de Tarifas|Total Tarifas)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)tar=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(/venc\.|prazo|total|maior|menor|emiss|assinatura|data:/i.test(l))continue;
     const tk=l.split(/\s+/);const datas=tk.filter(x=>/^\d{2}\/\d{2}\/\d{4}$/.test(x));if(!datas.length)continue;
     const vals=tk.filter(x=>money.test(x)).map(x=>parseFloat(x.replace(/\./g,"").replace(",",".")));if(!vals.length)continue;
@@ -1526,7 +1527,7 @@ function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0;const 
     const nf=tk.find(x=>/^\d{2,9}(\/\d{1,3})?$/.test(x));if(!nf)continue;
     const nome=(l.match(/[A-Za-zÀ-ú][A-Za-zÀ-ú .&\-]{5,}/g)||[]).map(x=>x.trim()).filter(x=>x.length>=6&&!/^(DM|DP|NP|CH)$/.test(x)).sort((a,b)=>b.length-a.length)[0]||"";
     out.push(`${nf.replace(/^0+/,"")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
-  return {linhas:out,data,liq:liqP||liqL}}
+  return {linhas:out,data,liq:liqP||liqL,tar}}
 function renderPadrao(){
   const P=S.pad||(S.pad={origem:"pdf",txt:"",data:hoje(),float:0,taxa:2,met:"composto",bruto:"",pm:"",proposta:""});
   const nD=v=>{const t=String(v==null?"":v).trim();if(!t)return 0;const x=t.includes(",")?parseFloat(t.replace(/\./g,"").replace(",",".")):parseFloat(t);return isNaN(x)?0:x};
@@ -1540,9 +1541,10 @@ function renderPadrao(){
   if(P.origem==="manual"){face=nD(P.bruto);const pm=nD(P.pm);if(face>0&&pm>0){const d=pm+fl;liq=Math.round(face*fator(d)*100)/100;pmS=pm}}
   else{for(const t of tits){const pz=diffD(P.data,t.ven),d=pz+fl,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,d,l});face+=t.valor;liq+=l;pmS+=t.valor*pz}if(face)pmS/=face}
   const ok=face>0&&liq>0;
-  const prop=nD(P.proposta);
+  const prop=nD(P.proposta),tar=nD(P.tarifas);
   const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual")return face*f(nD(P.pm)+fl);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
-  let txProp=null;if(ok&&prop>0&&prop<face){let lo=0,hi=0.5;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(liqAt(m)>prop)lo=m;else hi=m}txProp=(lo+hi)/2}
+  const solveTx=alvoL=>{if(!(ok&&alvoL>0&&alvoL<face))return null;let lo=0,hi=0.5;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(liqAt(m)>alvoL)lo=m;else hi=m}return (lo+hi)/2};
+  const txProp=solveTx(prop),txJuros=tar>0?solveTx(prop+tar):null;
   const sel=(k,v,o)=>`<select data-p="${k}">${o.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${b}</option>`).join("")}</select>`;
   const lab=(t,x)=>`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">${t}${x}</label>`;
   let h=`<div class="panel" style="margin-bottom:16px"><h2>Líquido alvo (padrão Uniggel)</h2>
@@ -1568,10 +1570,16 @@ function renderPadrao(){
       <div class="kpi"><span class="eyebrow">Deságio máximo</span><span class="v">${money(face-liq)}</span><span class="s">juros + tarifas + tudo do fundo</span></div>
       <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">+ float ${fl} dia${fl===1?"":"s"} · liberação ${dBR(P.data)}</span></div>
     </div>
-    <div class="panel" style="margin-top:12px"><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
-      ${lab("Líquido que o fundo propôs (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="opcional">`)}
-      ${txProp!=null?`<div style="font-size:14px">Taxa final dessa proposta: <b>${(txProp*100).toFixed(4).replace(".",",")}% a.m.</b> (${met}) · ${prop>=liq-0.05?`<span class="tag ok">dentro do alvo${prop-liq>0.05?" (sobra "+money(prop-liq)+")":""}</span>`:`<span class="tag bad">faltam ${money(liq-prop)} para ${(i*100).toFixed(2).replace(".",",")}%</span>`}</div>`:`<span class="muted" style="font-size:12px">Digite o líquido que o fundo ofereceu para ver a taxa final dele.</span>`}
-    </div></div>
+    <div class="panel" style="margin-top:12px"><h3 style="margin:0 0 8px">Taxa que o fundo está cobrando</h3><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+      ${lab("Líquido do termo / proposto (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="vem do PDF">`)}
+      ${lab("Tarifas do fundo (R$)",`<input data-p="tarifas" value="${esc(P.tarifas||"")}" inputmode="decimal" style="width:120px" placeholder="opcional">`)}
+    </div>
+    ${txProp!=null?`<div class="kpis" style="margin-top:10px">
+      <div class="kpi" style="--k:${prop>=liq-0.05?"var(--st-livre)":"var(--st-bloqueada)"}"><span class="eyebrow">Taxa final do fundo</span><span class="v">${(txProp*100).toFixed(4).replace(".",",")}% a.m.</span><span class="s">${met}, com tudo (juros + tarifas) · ${prop>=liq-0.05?`<span class="tag ok">dentro do alvo${prop-liq>0.05?" (sobra "+money(prop-liq)+")":""}</span>`:`<span class="tag bad">faltam ${money(liq-prop)} para ${(i*100).toFixed(2).replace(".",",")}%</span>`}</span></div>
+      ${txJuros!=null?`<div class="kpi"><span class="eyebrow">Taxa só dos juros</span><span class="v">${(txJuros*100).toFixed(4).replace(".",",")}% a.m.</span><span class="s">sem as tarifas de ${money(tar)}</span></div>`:""}
+      <div class="kpi"><span class="eyebrow">Deságio cobrado</span><span class="v">${money(face-prop)}</span><span class="s">${tar>0?`juros ${money(face-prop-tar)} + tarifas ${money(tar)}`:"juros + tarifas"}</span></div>
+    </div>`:`<p class="muted" style="font-size:12px;margin:8px 0 0">Coloque o PDF do termo/borderô ou digite o líquido para ver a taxa que o fundo está cobrando.</p>`}
+    </div>
     ${L.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>NF</th><th>Sacado</th><th>Vencimento</th><th class="r">Prazo</th><th class="r">Float</th><th class="r">Valor</th><th class="r">Deságio máx.</th><th class="r">Líquido mín.</th></tr></thead><tbody>
     ${L.map(t=>`<tr><td class="num">${esc(t.nf)}${t.par?"/"+esc(t.par):""}</td><td><div class="nome">${esc(t.nome)}</div></td><td class="num">${dBR(t.ven)}</td><td class="r num">${t.pz}</td><td class="r num">${fl}</td><td class="r num">${money(t.valor)}</td><td class="r num">${money(t.valor-t.l)}</td><td class="r num">${money(t.l)}</td></tr>`).join("")}
     <tr><td colspan="5"><b>Total</b></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(face-liq)}</b></td><td class="r num"><b>${money(liq)}</b></td></tr>
@@ -1580,7 +1588,7 @@ function renderPadrao(){
   $("#main").onchange=async e=>{
     if(e.target.id==="pd-pdf"){const f=e.target.files&&e.target.files[0];if(!f)return;toast("Lendo o PDF…");
       try{const r=extrairNotasTexto(await linhasDoPdf(f));if(!r.linhas.length){toast("Não achei notas nesse PDF. Use Colar notas.");return}
-        P.txt=r.linhas.join("\n");P.pdfNome=f.name;if(r.data){const [d,m,a]=r.data.split("/");P.data=`${a}-${m}-${d}`}if(r.liq)P.proposta=r.liq.toFixed(2).replace(".",",");render();toast(`${r.linhas.length} notas lidas do PDF`)}
+        P.txt=r.linhas.join("\n");P.pdfNome=f.name;if(r.data){const [d,m,a]=r.data.split("/");P.data=`${a}-${m}-${d}`}if(r.liq)P.proposta=r.liq.toFixed(2).replace(".",",");P.tarifas=r.tar?r.tar.toFixed(2).replace(".",","):"";render();toast(`${r.linhas.length} notas lidas do PDF`)}
       catch(er){console.error(er);toast("Não consegui ler esse PDF.")}return}
     const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;render()};
 }
