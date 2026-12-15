@@ -1549,7 +1549,7 @@ function renderPadrao(){
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
   let face=0,liq=0,pmS=0,L=[];
   if(P.origem==="manual"){face=nD(P.bruto);const pm=nD(P.pm);if(face>0&&pm>0){const d=pm+fl;liq=Math.round(face*fator(d)*100)/100;pmS=pm}}
-  let pmT=0;const regraF={fTipo:P.fTipo==="corridos"?"corridos":"uteis",fDias:fl};
+  let pmT=0;const regraF={fTipo:P.fTipo==="corridos"?"corridos":P.fTipo==="corridos1"?"corridos1":"uteis",fDias:fl};
   if(P.origem!=="manual"){for(const t of tits){const pz=diffD(P.data,t.ven),fd=floatDias(t.ven,regraF),d=pz+fd,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,fd,d,pago:addD(t.ven,fd),l});face+=t.valor;liq+=l;pmS+=t.valor*pz;pmT+=t.valor*d}if(face){pmS/=face;pmT/=face}
     if(nD(P.pmOver)>0&&face>0)liq=Math.round(face*fator(nD(P.pmOver))*100)/100}
   const pmUsado=P.origem==="manual"?nD(P.pm)+fl:(nD(P.pmOver)>0?nD(P.pmOver):pmT);
@@ -1566,7 +1566,7 @@ function renderPadrao(){
       ${lab("Calcular sobre",sel("origem",P.origem,[["pdf","Termo ou borderô (PDF)"],["colar","Colar notas"],["sel",`Notas selecionadas (${S.sel.size})`],["manual","Valor e prazo médio"]]))}
       ${lab("Data da liberação",`<input type="date" data-p="data" value="${esc(P.data)}">`)}
       ${lab("Float (dias)",`<input data-p="float" value="${esc(String(P.float))}" inputmode="numeric" style="width:70px">`)}
-      ${P.origem!=="manual"?lab("Contar o float em",sel("fTipo",P.fTipo||"uteis",[["uteis","dias úteis"],["corridos","dias corridos"]])):""}
+      ${P.origem!=="manual"?lab("Contar o float em",sel("fTipo",P.fTipo||"uteis",[["uteis","dias úteis"],["corridos","dias corridos"],["corridos1","dias corridos (sem empurrar p/ dia útil)"]])):""}
       ${lab("Taxa final (% a.m.)",`<input data-p="taxa" value="${esc(String(P.taxa).replace(".",","))}" inputmode="decimal" style="width:80px">`)}
       ${lab("Juros",sel("met",P.met,[["composto","composto"],["simples","simples"]]))}
       ${P.origem!=="manual"?lab("Prazo médio (dias)",`<input data-p="pmOver" value="${esc(P.pmOver||"")}" inputmode="decimal" style="width:110px" placeholder="${ok&&pmT?pmT.toFixed(2).replace(".",","):"calcula sozinho"}" title="Deixe vazio para calcular pelas notas: da liberação até o dia em que cada nota é paga (vencimento passado para dia útil + float). Digite para usar o prazo médio total que o fundo informou.">`):""}
