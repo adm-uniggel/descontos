@@ -1516,17 +1516,26 @@ async function linhasDoPdf(file){await carregaPdfJs();const doc=await window.pdf
   return out}
 function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0,tar=0;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
   for(const raw of linhas){const l=String(raw).trim();if(!l)continue;
-    if(!data){const m=l.match(/(?:DATA|Data da opera[çc][ãa]o)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);if(m)data=m[1]}
-    if(!liqP){const m=l.match(/(Valor a pagar|Vr\.? a Pagar ao Cedente|Valor L[íi]quido a ser Pago ao Cedente|L[íi]quido a pagar)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqP=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
+    if(!data){const m=l.match(/(?:DATA|Data da opera[çc][ãa]o|Data do pagamento[^:]*|Data de pagamento|Data da cess[ãa]o)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);if(m)data=m[1]}
+    if(!liqP){const m=l.match(/(Valor a pagar|Vr\.? a Pagar ao Cedente|Valor L[íi]quido a ser Pago ao Cedente|L[íi]quido a pagar|Pre[çc]o pago a CEDENTE pela cess[ãa]o)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqP=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(!liqL){const m=l.match(/(Valor L[íi]quido|L[íi]quido)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqL=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(!tar){const m=l.match(/(Total Cobran[çc]as|Total de Tarifas|Total Tarifas)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)tar=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
     if(/venc\.|prazo|total|maior|menor|emiss|assinatura|data:/i.test(l))continue;
     const tk=l.split(/\s+/);const datas=tk.filter(x=>/^\d{2}\/\d{2}\/\d{4}$/.test(x));if(!datas.length)continue;
     const vals=tk.filter(x=>money.test(x)).map(x=>parseFloat(x.replace(/\./g,"").replace(",",".")));if(!vals.length)continue;
     const valor=Math.max(...vals);if(valor<50)continue;
-    const nf=tk.find(x=>/^\d{2,9}(\/\d{1,3})?$/.test(x));if(!nf)continue;
+    const nf=tk.find(x=>/^\d{2,9}([\/-]\d{1,3})?$/.test(x));if(!nf)continue;
     const nome=(l.match(/[A-Za-zÀ-ú][A-Za-zÀ-ú .&\-]{5,}/g)||[]).map(x=>x.trim()).filter(x=>x.length>=6&&!/^(DM|DP|NP|CH)$/.test(x)).sort((a,b)=>b.length-a.length)[0]||"";
-    out.push(`${nf.replace(/^0+/,"")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
+    out.push(`${nf.replace(/^0+/,"").replace("-","/")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
+  if(!out.length){/* tabela copiada em colunas: uma coluna de NFs, outra de valores, outra de vencimentos */
+    const runs=[];let cur=null;
+    for(const raw of linhas){const l=String(raw).trim();if(!l){cur=null;continue}
+      const t=/^(R\$\s*)?-?\d{1,3}(\.\d{3})*,\d{2}$/.test(l)?"m":/^\d{2}\/\d{2}\/\d{4}$/.test(l)?"d":/^\d{2,9}([\/-]\d{1,3})?$/.test(l)?"n":"";
+      if(!t){cur=null;continue}if(!cur||cur.t!==t){cur={t,v:[]};runs.push(cur)}cur.v.push(l)}
+    for(const d of runs.filter(r=>r.t==="d")){const m=runs.filter(r=>r.t==="m"&&r.v.length===d.v.length).pop();if(!m)continue;const n=runs.find(r=>r.t==="n"&&r.v.length===d.v.length);
+      d.v.forEach((dt,k)=>{const v=parseFloat(m.v[k].replace(/^R\$\s*/,"").replace(/\./g,"").replace(",","."));if(v>=50)out.push(`${n?n.v[k].replace(/^0+/,"").replace("-","/"):""}; ; ${dt}; ${v.toFixed(2).replace(".",",")}`)});if(out.length)break}}
+  if(!data){const M={janeiro:1,fevereiro:2,"março":3,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
+    for(const raw of linhas){if(/firmad|contrato/i.test(raw))continue;const m=String(raw).match(/(\d{1,2}) de ([A-Za-zçÇ]+) de (\d{4})/i);if(m&&M[m[2].toLowerCase()])data=`${m[1].padStart(2,"0")}/${String(M[m[2].toLowerCase()]).padStart(2,"0")}/${m[3]}`}}
   return {linhas:out,data,liq:liqP||liqL,tar}}
 function renderPadrao(){
   const P=S.pad||(S.pad={origem:"pdf",txt:"",data:hoje(),float:0,taxa:2,met:"composto",bruto:"",pm:"",proposta:""});
@@ -1534,7 +1543,7 @@ function renderPadrao(){
   const i=nD(P.taxa)/100,fl=Math.round(nD(P.float)),met=P.met;
   const fator=d=>met==="simples"?1-i*d/30:1/Math.pow(1+i,d/30);
   let tits=[];
-  if(P.origem==="colar"||P.origem==="pdf")tits=lerNotasColadas(P.txt||"");
+  if(P.origem==="colar"||P.origem==="pdf"){tits=lerNotasColadas(P.txt||"");if(!tits.length&&P.txt){const r=extrairNotasTexto(String(P.txt).split(/\r?\n/));tits=lerNotasColadas(r.linhas.join("\n"))}}
   else if(P.origem==="sel")tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}));
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
   let face=0,liq=0,pmS=0,L=[];
@@ -1590,7 +1599,9 @@ function renderPadrao(){
       try{const r=extrairNotasTexto(await linhasDoPdf(f));if(!r.linhas.length){toast("Não achei notas nesse PDF. Use Colar notas.");return}
         P.txt=r.linhas.join("\n");P.pdfNome=f.name;if(r.data){const [d,m,a]=r.data.split("/");P.data=`${a}-${m}-${d}`}if(r.liq)P.proposta=r.liq.toFixed(2).replace(".",",");P.tarifas=r.tar?r.tar.toFixed(2).replace(".",","):"";render();toast(`${r.linhas.length} notas lidas do PDF`)}
       catch(er){console.error(er);toast("Não consegui ler esse PDF.")}return}
-    const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;render()};
+    const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;
+    if(c.dataset.p==="txt"&&c.value.trim()){const r=extrairNotasTexto(c.value.split(/\r?\n/));if(r.liq&&!nD(P.proposta))P.proposta=r.liq.toFixed(2).replace(".",",");if(r.tar&&!nD(P.tarifas))P.tarifas=r.tar.toFixed(2).replace(".",",");if(r.data&&P.origem==="colar"){const [d,m,a]=r.data.split("/");P.data=`${a}-${m}-${d}`}}
+    render()};
 }
 function renderCalc(){
   if(!S.base.length)return emptyBase();
