@@ -283,6 +283,7 @@ input[type=text],input[type=search],input[type=date],input[type=number],select,t
       <button role="tab" data-tab="clientes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span>Clientes</span></button>
       <button role="tab" data-tab="agenda" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Agenda</span></button>
       <button role="tab" data-tab="calc" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/></svg><span>Calculadora</span></button>
+      <button role="tab" data-tab="padrao" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Líquido alvo</span></button>
       <button role="tab" data-tab="bloqueios" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg><span>Bloqueios</span></button>
       <button role="tab" data-tab="importar" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><span>Atualizar base</span></button>
   </nav>
@@ -1504,6 +1505,56 @@ function lerNotasColadas(txt){const out=[];
     if(ven&&valor>0){const [n,par]=nf.split("/");out.push({id:"c"+out.length,nf:n||"",par:par||"",nome:nome||"-",ven,valor})}}
   return out}
 const pct4=(v,d=4)=>(v*100).toFixed(d).replace(".",",")+"%";
+function renderPadrao(){
+  const P=S.pad||(S.pad={origem:"colar",txt:"",data:hoje(),float:0,taxa:2,met:"composto",bruto:"",pm:"",proposta:""});
+  const nD=v=>{const t=String(v==null?"":v).trim();if(!t)return 0;const x=t.includes(",")?parseFloat(t.replace(/\./g,"").replace(",",".")):parseFloat(t);return isNaN(x)?0:x};
+  const i=nD(P.taxa)/100,fl=Math.round(nD(P.float)),met=P.met;
+  const fator=d=>met==="simples"?1-i*d/30:1/Math.pow(1+i,d/30);
+  let tits=[];
+  if(P.origem==="colar")tits=lerNotasColadas(P.txt||"");
+  else if(P.origem==="sel")tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}));
+  tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
+  let face=0,liq=0,pmS=0,L=[];
+  if(P.origem==="manual"){face=nD(P.bruto);const pm=nD(P.pm);if(face>0&&pm>0){const d=pm+fl;liq=Math.round(face*fator(d)*100)/100;pmS=pm}}
+  else{for(const t of tits){const pz=diffD(P.data,t.ven),d=pz+fl,l=Math.round(t.valor*fator(d)*100)/100;L.push({...t,pz,d,l});face+=t.valor;liq+=l;pmS+=t.valor*pz}if(face)pmS/=face}
+  const ok=face>0&&liq>0;
+  const prop=nD(P.proposta);
+  const liqAt=r=>{const f=d=>met==="simples"?1-r*d/30:1/Math.pow(1+r,d/30);if(P.origem==="manual")return face*f(nD(P.pm)+fl);return L.reduce((s,t)=>s+t.valor*f(t.d),0)};
+  let txProp=null;if(ok&&prop>0&&prop<face){let lo=0,hi=0.5;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(liqAt(m)>prop)lo=m;else hi=m}txProp=(lo+hi)/2}
+  const sel=(k,v,o)=>`<select data-p="${k}">${o.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${b}</option>`).join("")}</select>`;
+  const lab=(t,x)=>`<label class="form" style="gap:4px;font-size:12px;color:var(--muted)">${t}${x}</label>`;
+  let h=`<div class="panel" style="margin-bottom:16px"><h2>Líquido alvo (padrão Uniggel)</h2>
+    <p class="muted" style="margin:-4px 0 12px;font-size:13px">Quanto tem que cair na conta, já sem juros, tarifas e tudo mais, para a operação custar no máximo a taxa final escolhida. É o valor para negociar com o fundo. <b>Composto:</b> valor ÷ (1 + taxa)^(dias ÷ 30). <b>Simples:</b> valor × (1 − taxa × dias ÷ 30). Dias = da data da liberação até o vencimento + float.</p>
+    <div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+      ${lab("Calcular sobre",sel("origem",P.origem,[["colar","Colar notas"],["sel",`Notas selecionadas (${S.sel.size})`],["manual","Valor e prazo médio"]]))}
+      ${lab("Data da liberação",`<input type="date" data-p="data" value="${esc(P.data)}">`)}
+      ${lab("Float (dias)",`<input data-p="float" value="${esc(String(P.float))}" inputmode="numeric" style="width:70px">`)}
+      ${lab("Taxa final (% a.m.)",`<input data-p="taxa" value="${esc(String(P.taxa).replace(".",","))}" inputmode="decimal" style="width:80px">`)}
+      ${lab("Juros",sel("met",P.met,[["composto","composto"],["simples","simples"]]))}
+    </div>
+    ${P.origem==="manual"?`<div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">${lab("Valor bruto (R$)",`<input data-p="bruto" value="${esc(P.bruto)}" inputmode="decimal" style="width:150px">`)}${lab("Prazo médio (dias, a partir da liberação)",`<input data-p="pm" value="${esc(P.pm)}" inputmode="decimal" style="width:110px">`)}</div>`:""}
+    ${P.origem==="colar"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted);margin-top:10px">Cole as notas, uma por linha: NF, sacado, vencimento e valor (pode copiar do Excel)<textarea data-p="txt" rows="6" style="width:100%;font-family:inherit" placeholder="28138	AGROGENE	28/02/2027	166.901,91">${esc(P.txt||"")}</textarea></label>`:""}
+  </div>`;
+  if(!ok){h+=`<div class="panel empty"><p>${P.origem==="manual"?"Informe o valor bruto e o prazo médio.":P.origem==="sel"?"Selecione notas na aba Notas.":"Cole as notas acima e clique fora da caixa."}</p></div>`}
+  else{
+    const pmTxt=(P.origem==="manual"?nD(P.pm):pmS).toFixed(2).replace(".",",");
+    h+=`<div class="kpis">
+      <div class="kpi" style="--k:var(--st-livre)"><span class="eyebrow">Líquido mínimo a receber</span><span class="v">${money(liq)}</span><span class="s">para ${(i*100).toFixed(2).replace(".",",")}% a.m. final (${met})</span></div>
+      <div class="kpi"><span class="eyebrow">Valor bruto</span><span class="v">${money(face)}</span><span class="s">${P.origem==="manual"?"informado":L.length+" títulos"}</span></div>
+      <div class="kpi"><span class="eyebrow">Deságio máximo</span><span class="v">${money(face-liq)}</span><span class="s">juros + tarifas + tudo do fundo</span></div>
+      <div class="kpi"><span class="eyebrow">Prazo médio</span><span class="v">${pmTxt} dias</span><span class="s">+ float ${fl} dia${fl===1?"":"s"} · liberação ${dBR(P.data)}</span></div>
+    </div>
+    <div class="panel" style="margin-top:12px"><div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+      ${lab("Líquido que o fundo propôs (R$)",`<input data-p="proposta" value="${esc(P.proposta)}" inputmode="decimal" style="width:160px" placeholder="opcional">`)}
+      ${txProp!=null?`<div style="font-size:14px">Taxa final dessa proposta: <b>${(txProp*100).toFixed(4).replace(".",",")}% a.m.</b> (${met}) · ${prop>=liq-0.05?`<span class="tag ok">dentro do alvo${prop-liq>0.05?" (sobra "+money(prop-liq)+")":""}</span>`:`<span class="tag bad">faltam ${money(liq-prop)} para ${(i*100).toFixed(2).replace(".",",")}%</span>`}</div>`:`<span class="muted" style="font-size:12px">Digite o líquido que o fundo ofereceu para ver a taxa final dele.</span>`}
+    </div></div>
+    ${L.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>NF</th><th>Sacado</th><th>Vencimento</th><th class="r">Prazo</th><th class="r">Float</th><th class="r">Valor</th><th class="r">Deságio máx.</th><th class="r">Líquido mín.</th></tr></thead><tbody>
+    ${L.map(t=>`<tr><td class="num">${esc(t.nf)}${t.par?"/"+esc(t.par):""}</td><td><div class="nome">${esc(t.nome)}</div></td><td class="num">${dBR(t.ven)}</td><td class="r num">${t.pz}</td><td class="r num">${fl}</td><td class="r num">${money(t.valor)}</td><td class="r num">${money(t.valor-t.l)}</td><td class="r num">${money(t.l)}</td></tr>`).join("")}
+    <tr><td colspan="5"><b>Total</b></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(face-liq)}</b></td><td class="r num"><b>${money(liq)}</b></td></tr>
+    </tbody></table></div></div>`:""}`}
+  $("#main").innerHTML=h;
+  $("#main").onchange=e=>{const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;render()};
+}
 function renderCalc(){
   if(!S.base.length)return emptyBase();
   const R={...REGRAS0,...(S.regras||{})};
@@ -1611,7 +1662,7 @@ let rq=0;function render(){cancelAnimationFrame(rq);rq=requestAnimationFrame(()=
   renderBaseChip();renderScope();{const t=$("#tabs button[data-tab=\""+S.tab+"\"] span");if(t&&$("#pgtitle"))$("#pgtitle").textContent=t.textContent}
   if(!S.db&&S.loaded){$("#main").innerHTML=`<div class="panel empty"><h2>Sem acesso aos dados</h2><p>Entre com seu e-mail e senha para ver e editar as notas.</p></div>`;return}
   if(!S.loaded){return}
-  ({painel:renderPainel,pendencias:renderPend,notas:renderNotas,clientes:renderClientes,agenda:renderAgenda,bloqueios:renderBloqueios,importar:renderImportar,calc:renderCalc})[S.tab]();
+  ({painel:renderPainel,pendencias:renderPend,notas:renderNotas,clientes:renderClientes,agenda:renderAgenda,bloqueios:renderBloqueios,importar:renderImportar,calc:renderCalc,padrao:renderPadrao})[S.tab]();
   if(S.tab!=="notas")renderBulk();
 })}
 
@@ -1631,7 +1682,7 @@ async function loadChunks(meta){
 }
 
 async function boot(){
-  const h=(location.hash||"").slice(1);if(["painel","pendencias","notas","clientes","agenda","bloqueios","importar","calc"].includes(h))S.tab=h;
+  const h=(location.hash||"").slice(1);if(["painel","pendencias","notas","clientes","agenda","bloqueios","importar","calc","padrao"].includes(h))S.tab=h;
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===S.tab));
   renderBaseChip();
   const user=await window.AUTH_READY;
