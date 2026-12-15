@@ -1505,13 +1505,35 @@ function lerNotasColadas(txt){const out=[];
     if(ven&&valor>0){const [n,par]=nf.split("/");out.push({id:"c"+out.length,nf:n||"",par:par||"",nome:nome||"-",ven,valor})}}
   return out}
 const pct4=(v,d=4)=>(v*100).toFixed(d).replace(".",",")+"%";
+/* lê termo/borderô em PDF e extrai as notas */
+let _pdfJs=null;
+function carregaPdfJs(){if(window.pdfjsLib)return Promise.resolve();if(_pdfJs)return _pdfJs;
+  _pdfJs=new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";ok()};sc.onerror=()=>{_pdfJs=null;ko()};document.head.appendChild(sc)});return _pdfJs}
+async function linhasDoPdf(file){await carregaPdfJs();const doc=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;const out=[];
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();const rows=new Map();
+    for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2)*2;(rows.get(y)||rows.set(y,[]).get(y)).push({x:it.transform[4],t:it.str})}
+    [...rows.keys()].sort((a,b)=>b-a).forEach(y=>out.push(rows.get(y).sort((a,b)=>a.x-b.x).map(i=>i.t).join("  ")))}
+  return out}
+function extrairNotasTexto(linhas){const out=[];let data="",liqP=0,liqL=0;const money=/^-?\d{1,3}(\.\d{3})*,\d{2}$/;
+  for(const raw of linhas){const l=String(raw).trim();if(!l)continue;
+    if(!data){const m=l.match(/(?:DATA|Data da opera[çc][ãa]o)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);if(m)data=m[1]}
+    if(!liqP){const m=l.match(/(Valor a pagar|Vr\.? a Pagar ao Cedente|Valor L[íi]quido a ser Pago ao Cedente|L[íi]quido a pagar)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqP=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
+    if(!liqL){const m=l.match(/(Valor L[íi]quido|L[íi]quido)\s*:?\s*(?:R\$\s*)?([\d.]+,\d{2})/i);if(m)liqL=parseFloat(m[2].replace(/\./g,"").replace(",","."))}
+    if(/venc\.|prazo|total|maior|menor|emiss|assinatura|data:/i.test(l))continue;
+    const tk=l.split(/\s+/);const datas=tk.filter(x=>/^\d{2}\/\d{2}\/\d{4}$/.test(x));if(!datas.length)continue;
+    const vals=tk.filter(x=>money.test(x)).map(x=>parseFloat(x.replace(/\./g,"").replace(",",".")));if(!vals.length)continue;
+    const valor=Math.max(...vals);if(valor<50)continue;
+    const nf=tk.find(x=>/^\d{2,9}(\/\d{1,3})?$/.test(x));if(!nf)continue;
+    const nome=(l.match(/[A-Za-zÀ-ú][A-Za-zÀ-ú .&\-]{5,}/g)||[]).map(x=>x.trim()).filter(x=>x.length>=6&&!/^(DM|DP|NP|CH)$/.test(x)).sort((a,b)=>b.length-a.length)[0]||"";
+    out.push(`${nf.replace(/^0+/,"")}; ${nome}; ${datas[0]}; ${valor.toFixed(2).replace(".",",")}`)}
+  return {linhas:out,data,liq:liqP||liqL}}
 function renderPadrao(){
-  const P=S.pad||(S.pad={origem:"colar",txt:"",data:hoje(),float:0,taxa:2,met:"composto",bruto:"",pm:"",proposta:""});
+  const P=S.pad||(S.pad={origem:"pdf",txt:"",data:hoje(),float:0,taxa:2,met:"composto",bruto:"",pm:"",proposta:""});
   const nD=v=>{const t=String(v==null?"":v).trim();if(!t)return 0;const x=t.includes(",")?parseFloat(t.replace(/\./g,"").replace(",",".")):parseFloat(t);return isNaN(x)?0:x};
   const i=nD(P.taxa)/100,fl=Math.round(nD(P.float)),met=P.met;
   const fator=d=>met==="simples"?1-i*d/30:1/Math.pow(1+i,d/30);
   let tits=[];
-  if(P.origem==="colar")tits=lerNotasColadas(P.txt||"");
+  if(P.origem==="colar"||P.origem==="pdf")tits=lerNotasColadas(P.txt||"");
   else if(P.origem==="sel")tits=[...S.sel].map(id=>S.byId.get(id)).filter(Boolean).map(n=>({id:n.id,nf:n.num.replace(/^0+/,""),par:n.par||"",nome:n.nome,ven:n.ven,valor:n.saldo>0?n.saldo:faceV(n)}));
   tits.sort((a,b)=>a.ven.localeCompare(b.ven)||a.nome.localeCompare(b.nome));
   let face=0,liq=0,pmS=0,L=[];
@@ -1526,16 +1548,18 @@ function renderPadrao(){
   let h=`<div class="panel" style="margin-bottom:16px"><h2>Líquido alvo (padrão Uniggel)</h2>
     <p class="muted" style="margin:-4px 0 12px;font-size:13px">Quanto tem que cair na conta, já sem juros, tarifas e tudo mais, para a operação custar no máximo a taxa final escolhida. É o valor para negociar com o fundo. <b>Composto:</b> valor ÷ (1 + taxa)^(dias ÷ 30). <b>Simples:</b> valor × (1 − taxa × dias ÷ 30). Dias = da data da liberação até o vencimento + float.</p>
     <div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
-      ${lab("Calcular sobre",sel("origem",P.origem,[["colar","Colar notas"],["sel",`Notas selecionadas (${S.sel.size})`],["manual","Valor e prazo médio"]]))}
+      ${lab("Calcular sobre",sel("origem",P.origem,[["pdf","Termo ou borderô (PDF)"],["colar","Colar notas"],["sel",`Notas selecionadas (${S.sel.size})`],["manual","Valor e prazo médio"]]))}
       ${lab("Data da liberação",`<input type="date" data-p="data" value="${esc(P.data)}">`)}
       ${lab("Float (dias)",`<input data-p="float" value="${esc(String(P.float))}" inputmode="numeric" style="width:70px">`)}
       ${lab("Taxa final (% a.m.)",`<input data-p="taxa" value="${esc(String(P.taxa).replace(".",","))}" inputmode="decimal" style="width:80px">`)}
       ${lab("Juros",sel("met",P.met,[["composto","composto"],["simples","simples"]]))}
     </div>
     ${P.origem==="manual"?`<div class="row" style="gap:12px;align-items:flex-end;margin-top:10px">${lab("Valor bruto (R$)",`<input data-p="bruto" value="${esc(P.bruto)}" inputmode="decimal" style="width:150px">`)}${lab("Prazo médio (dias, a partir da liberação)",`<input data-p="pm" value="${esc(P.pm)}" inputmode="decimal" style="width:110px">`)}</div>`:""}
+    ${P.origem==="pdf"?`<div class="row" style="gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><label class="btn sm" style="cursor:pointer">Escolher PDF do termo ou borderô<input type="file" id="pd-pdf" accept="application/pdf,.pdf" style="display:none"></label><span class="muted" style="font-size:12px">${P.pdfNome?`Lido: <b>${esc(P.pdfNome)}</b> · ${(P.txt||"").split("\n").filter(Boolean).length} notas encontradas. Confira abaixo; dá para corrigir na caixa.`:"O site lê as notas (número, vencimento e valor), a data e o líquido do documento."}</span></div>
+    ${P.pdfNome?`<textarea data-p="txt" rows="6" style="width:100%;font-family:inherit;margin-top:8px">${esc(P.txt||"")}</textarea>`:""}`:""}
     ${P.origem==="colar"?`<label class="form" style="gap:4px;font-size:12px;color:var(--muted);margin-top:10px">Cole as notas, uma por linha: NF, sacado, vencimento e valor (pode copiar do Excel)<textarea data-p="txt" rows="6" style="width:100%;font-family:inherit" placeholder="28138	AGROGENE	28/02/2027	166.901,91">${esc(P.txt||"")}</textarea></label>`:""}
   </div>`;
-  if(!ok){h+=`<div class="panel empty"><p>${P.origem==="manual"?"Informe o valor bruto e o prazo médio.":P.origem==="sel"?"Selecione notas na aba Notas.":"Cole as notas acima e clique fora da caixa."}</p></div>`}
+  if(!ok){h+=`<div class="panel empty"><p>${P.origem==="manual"?"Informe o valor bruto e o prazo médio.":P.origem==="pdf"?"Escolha o PDF do termo ou do borderô.":P.origem==="sel"?"Selecione notas na aba Notas.":"Cole as notas acima e clique fora da caixa."}</p></div>`}
   else{
     const pmTxt=(P.origem==="manual"?nD(P.pm):pmS).toFixed(2).replace(".",",");
     h+=`<div class="kpis">
@@ -1553,7 +1577,12 @@ function renderPadrao(){
     <tr><td colspan="5"><b>Total</b></td><td class="r num"><b>${money(face)}</b></td><td class="r num"><b>${money(face-liq)}</b></td><td class="r num"><b>${money(liq)}</b></td></tr>
     </tbody></table></div></div>`:""}`}
   $("#main").innerHTML=h;
-  $("#main").onchange=e=>{const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;render()};
+  $("#main").onchange=async e=>{
+    if(e.target.id==="pd-pdf"){const f=e.target.files&&e.target.files[0];if(!f)return;toast("Lendo o PDF…");
+      try{const r=extrairNotasTexto(await linhasDoPdf(f));if(!r.linhas.length){toast("Não achei notas nesse PDF. Use Colar notas.");return}
+        P.txt=r.linhas.join("\n");P.pdfNome=f.name;if(r.data){const [d,m,a]=r.data.split("/");P.data=`${a}-${m}-${d}`}if(r.liq)P.proposta=r.liq.toFixed(2).replace(".",",");render();toast(`${r.linhas.length} notas lidas do PDF`)}
+      catch(er){console.error(er);toast("Não consegui ler esse PDF.")}return}
+    const c=e.target.closest("[data-p]");if(!c)return;P[c.dataset.p]=c.value;render()};
 }
 function renderCalc(){
   if(!S.base.length)return emptyBase();
